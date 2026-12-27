@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn update_waits_for_a_visible_toast_after_resize() {
         let mut app = app();
-        let link = "https://github.com/hyperb1iss/unifly/releases/latest";
+        let link = "https://github.com/agustinsacco/unifly/releases/latest";
         app.notices.pending_release = Some(format!(
             "unifly 100.0.0 available (installed 0.16.0)  {link}"
         ));

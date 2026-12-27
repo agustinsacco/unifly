@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use super::error::CliError;
 use super::{GlobalOpts, OutputFormat, output};
 
-const ENDPOINT: &str = "https://api.github.com/repos/hyperb1iss/unifly/releases/latest";
-const RELEASES: &str = "https://github.com/hyperb1iss/unifly/releases/latest";
+const ENDPOINT: &str = "https://api.github.com/repos/agustinsacco/unifly/releases/latest";
+const RELEASES: &str = "https://github.com/agustinsacco/unifly/releases/latest";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Deserialize)]
@@ -68,12 +68,17 @@ async fn fetch(endpoint: &str) -> Result<Report, CliError> {
         ));
     }
     stable(&release.tag_name)
-        .ok_or_else(|| CliError::UpdateCheck("expected a stable release tag like v1.2.3".into()))
+        .ok_or_else(|| CliError::UpdateCheck("expected a release tag like v1.2.3-fork.1".into()))
 }
 
 fn stable(tag: &str) -> Option<Report> {
     let latest = Version::parse(tag.strip_prefix('v')?).ok()?;
-    if !latest.pre.is_empty() || !latest.build.is_empty() {
+    // Releases of this fork are `1.2.3-fork.4`. Any other suffix is a preview.
+    let fork = latest
+        .pre
+        .strip_prefix("fork.")
+        .is_some_and(|number| number.parse::<u32>().is_ok());
+    if !(latest.pre.is_empty() || fork) || !latest.build.is_empty() {
         return None;
     }
     let current = Version::parse(CURRENT).expect("Cargo versions use SemVer");
@@ -261,6 +266,13 @@ mod tests {
         assert!(request.url.query().is_none() && request.body.is_empty());
     }
 
+    #[test]
+    fn a_later_release_of_the_fork_is_an_update() {
+        for tag in ["v100.0.0-fork.2", "v100.0.0-fork.10"] {
+            assert!(stable(tag).expect("a release").update_available, "{tag}");
+        }
+    }
+
     #[tokio::test]
     async fn no_upgrade_for_same_or_older_release() {
         for tag in [format!("v{CURRENT}"), "v0.0.1".to_owned()] {
@@ -279,6 +291,7 @@ mod tests {
     async fn only_stable_tags_and_successful_replies_count() {
         for body in [
             release("v123.4.5-rc.1"),
+            release("v123.4.5-fork.x"),
             release("v123.4.5\nrun a command"),
             json!({"draft":true,"prerelease":false,"tag_name":"v123.4.5"}),
             json!({"draft":false,"prerelease":true,"tag_name":"v123.4.5"}),

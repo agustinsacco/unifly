@@ -8,7 +8,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$Repo = "hyperb1iss/unifly"
+$Repo = "agustinsacco/unifly"
 $Binary = "unifly.exe"
 $Asset = "unifly-windows-amd64.exe"
 

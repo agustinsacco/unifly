@@ -1,10 +1,30 @@
 +++
 title = "Installation"
-description = "Build this fork with Cargo, or install the original"
+description = "Install a release, or build with Cargo"
 weight = 1
 +++
 
-## Install This Fork
+## Quick Install
+
+```bash
+# Linux and macOS
+curl -fsSL https://raw.githubusercontent.com/agustinsacco/unifly/main/install.sh | sh
+```
+
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/agustinsacco/unifly/main/install.ps1 | iex
+```
+
+This downloads the latest [release](https://github.com/agustinsacco/unifly/releases) and installs the [agent skill](@/guide/agents.md) for your user. Run it again to update.
+
+- **Where it goes:** `/usr/local/bin` if you can write there, otherwise `~/.local/bin`, or `%LOCALAPPDATA%\unifly\bin` on Windows. Set `INSTALL_DIR` to choose another directory on Linux and macOS.
+- **Skip the skill:** set `UNIFLY_NO_SKILL=1`.
+- **Platforms:** Linux x86_64 and arm64 with glibc 2.28 or newer, macOS on Apple Silicon, and Windows x86_64. On Alpine and Intel Macs, build with Cargo.
+
+Each release has a `SHA256SUMS` file if you prefer to download and check a binary yourself.
+
+## Build with Cargo
 
 You need [Rust](https://rustup.rs/) 1.94 or newer and a C compiler. On Linux, also install the `lld` linker, `pkg-config`, and the D-Bus headers.
 
@@ -26,7 +46,7 @@ cargo build --workspace --release
 
 ## Install the Original
 
-The fork has no prebuilt binaries. The original project does, but they do **not** have cameras, `--all-sites`, read-only mode, `schema`, or setup from a key file.
+These come from the original project and do **not** have cameras, `--all-sites`, read-only mode, `schema`, or setup from a key file.
 
 | Method       | Command                                                                                |
 | ------------ | -------------------------------------------------------------------------------------- |
@@ -65,8 +85,8 @@ unifly completions powershell | Out-String | Invoke-Expression
 
 ## Agent Skill
 
-Coding agents find unifly through a small discovery skill. Cargo does not
-install it, so add it yourself:
+Coding agents find unifly through a small discovery skill. The installer
+adds it. After Cargo or a manual download, add it yourself:
 
 ```bash
 unifly skill --install
@@ -88,9 +108,7 @@ The demo lists devices on a fictional network, including the offline access poin
 
 Run `unifly check-update` to compare your installed version with the latest stable release on GitHub. The check never installs anything.
 
-{% <warning> %}
-The check looks at the original project's releases. If you install one of those over this fork, you lose the fork's features. Update the fork with `cargo install` as above, and set `UNIFLY_NO_UPDATE_CHECK=1` to stop the notices.
-{% </warning> %}
+The check looks at the releases of this fork. To update, run the installer again, or `cargo install` with `--force`.
 
 The dashboard and interactive controller commands with table output check in the background. After a successful check, unifly waits 24 hours before checking again. You never have to wait for GitHub. The check uses a separate HTTPS connection and sends no controller details or credentials.
 

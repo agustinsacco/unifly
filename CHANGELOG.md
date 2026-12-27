@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.19.0-fork.1] - 2026-12-27
+
+The first release of this fork. It is unifly 0.18.0 with the changes below.
+
 ### Added
 
 - `unifly protect` manages UniFi Protect: list cameras, sensors, lights, chimes
@@ -28,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `check-update` and the installers use the releases of this fork.
 - `firewall audit` flags every rule that allows new connections from the
   internet, even for one port, and no longer flags rules that only let replies
   through.
