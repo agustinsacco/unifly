@@ -873,6 +873,7 @@ fn a_launch_flag_stands_down_when_the_form_changes_what_it_covers() {
             api_key: Some("flag-key".into()),
             timeout: Some(7),
             no_cache: true,
+            read_only: true,
             ..ConnectionOverrides::default()
         },
         ..Session::default()
@@ -925,6 +926,7 @@ fn a_launch_flag_stands_down_when_the_form_changes_what_it_covers() {
     assert!(flags.api_key.is_none());
     assert_eq!(flags.timeout, Some(7), "nothing typed replaced it");
     assert!(flags.no_cache, "a flag about the session, not the profile");
+    assert!(flags.read_only, "an edit does not lift the guard");
 }
 
 /// A launch key that leaves the sign-in in place still stands when the

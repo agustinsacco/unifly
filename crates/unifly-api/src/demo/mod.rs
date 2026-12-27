@@ -47,12 +47,18 @@ pub const DEFAULT_DEMO_SEED: u64 = 2077;
 pub struct DemoFleetOptions {
     /// Seed for the fleet layout and the simulation.
     pub seed: u64,
+    /// Refuse writes, as [`ControllerConfig::read_only`](crate::ControllerConfig::read_only)
+    /// does for a real console.
+    pub read_only: bool,
 }
 
 impl DemoFleetOptions {
     /// Options for the fleet generated from `seed`.
     pub fn with_seed(seed: u64) -> Self {
-        Self { seed }
+        Self {
+            seed,
+            read_only: false,
+        }
     }
 }
 

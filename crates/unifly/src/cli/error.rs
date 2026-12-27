@@ -185,6 +185,16 @@ pub enum CliError {
     )]
     Unsupported { operation: String, required: String },
 
+    #[error("Read-only mode is on, so {refused} was refused")]
+    #[diagnostic(code(unifi::read_only))]
+    ReadOnly {
+        /// The command, or the change a connection would not make.
+        refused: String,
+        /// Built by `read_only::check`, which knows what turned it on.
+        #[help]
+        help: String,
+    },
+
     #[error("`unifly {command}` is not available in demo mode")]
     #[diagnostic(
         code(unifi::demo_unavailable),
@@ -336,6 +346,7 @@ impl CliError {
             | Self::Ambiguous { .. } => exit_code::USAGE,
             Self::Unsupported { .. }
             | Self::NotYetImplemented { .. }
+            | Self::ReadOnly { .. }
             | Self::DemoUnavailable { .. }
             | Self::DemoNotSanitized { .. } => exit_code::PERMISSION,
             _ => exit_code::GENERAL,
@@ -596,6 +607,12 @@ impl From<CoreError> for CliError {
             } => CliError::Unsupported {
                 operation,
                 required,
+            },
+
+            // `read_only::check` refuses first; this is the connection's own.
+            CoreError::ReadOnly => CliError::ReadOnly {
+                refused: "the change".into(),
+                help: "Nothing was sent.".into(),
             },
 
             CoreError::ValidationFailed { message } => CliError::Validation {

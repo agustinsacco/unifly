@@ -464,7 +464,10 @@ fn confirm_make_default(cfg: &Config, profile_name: &str) -> Result<bool, CliErr
 /// Put `profile` into `cfg` under `name`, replacing only a profile of that
 /// name, and make it the default when `make_default` is set. Every other
 /// profile and setting stays as it was.
-fn add_profile(cfg: &mut Config, name: &str, profile: Profile, make_default: bool) {
+fn add_profile(cfg: &mut Config, name: &str, mut profile: Profile, make_default: bool) {
+    // Setting a profile up again must not quietly lift its write guard.
+    let guarded = cfg.profiles.get(name).and_then(|old| old.read_only);
+    profile.read_only = profile.read_only.or(guarded);
     cfg.profiles.insert(name.to_owned(), profile);
     if make_default {
         cfg.default_profile = Some(name.to_owned());
@@ -654,6 +657,7 @@ pub(super) fn run_init(global: &GlobalOpts) -> Result<(), CliError> {
         ca_cert: None,
         insecure: Some(insecure),
         timeout: None,
+        read_only: None,
     };
 
     let make_default = confirm_make_default(&cfg, &profile_name)?;
@@ -745,6 +749,7 @@ async fn choose_cloud_profile(
         ca_cert: None,
         insecure: None,
         timeout: None,
+        read_only: None,
     };
     Ok((host.display_name(), profile))
 }
@@ -976,6 +981,7 @@ mod tests {
             ca_cert: None,
             insecure: None,
             timeout: None,
+            read_only: None,
         }
     }
 
@@ -1034,6 +1040,16 @@ mod tests {
             "#,
         )
         .expect("sample config parses")
+    }
+
+    /// A wizard run over a guarded profile must not lift its write guard.
+    #[test]
+    fn a_profile_set_up_again_stays_read_only() {
+        let mut cfg = two_profile_config();
+        cfg.profiles.get_mut("lab").expect("lab").read_only = Some(true);
+        add_profile(&mut cfg, "lab", sample_profile(), false);
+        assert_eq!(cfg.profiles["lab"].read_only, Some(true));
+        assert_eq!(cfg.profiles["lab"].auth_mode, "cloud");
     }
 
     /// `config init` adds a profile next to the others; replacing the whole

@@ -437,6 +437,7 @@ pub(crate) struct LoadedProfileFields {
     /// The connector address of a profile that was loaded as a cloud
     /// profile, which may be empty (the default connector).
     cloud_controller: Option<String>,
+    read_only: Option<bool>,
 }
 
 impl Default for ControllerProfileDraft {
@@ -510,6 +511,7 @@ impl ControllerProfileDraft {
                 totp_command: profile.totp_command.clone(),
                 insecure: profile.insecure,
                 cloud_controller: is_cloud.then(|| profile.controller.clone()),
+                read_only: profile.read_only,
             }),
             api_key_origin: if profile.api_key.is_some() {
                 SecretOrigin::Config
@@ -935,6 +937,7 @@ impl ControllerProfileDraft {
             ca_cert: self.ca_cert_path(),
             insecure: self.insecure_to_save(),
             timeout: self.timeout.text().trim().parse().ok(),
+            read_only: loaded.read_only,
         }
     }
 
@@ -1276,6 +1279,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
         };
 
         let draft = ControllerProfileDraft::from_profile(&profile);
@@ -1307,6 +1311,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
         };
 
         let draft = ControllerProfileDraft::from_profile(&profile);
@@ -1346,9 +1351,11 @@ mod tests {
                 ca_cert: Some("/etc/ssl/certs/unifi-ca.pem".into()),
                 insecure,
                 timeout: Some(45),
+                read_only: Some(true),
             };
 
             let saved = ControllerProfileDraft::from_profile(&profile).to_profile();
+            assert_eq!(saved.read_only, Some(true));
 
             assert_eq!(
                 toml::to_string(&saved).expect("profile serializes"),
@@ -1660,6 +1667,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
         }
     }
 
@@ -2028,6 +2036,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(false),
             timeout: None,
+            read_only: None,
         };
 
         let draft = ControllerProfileDraft::from_profile(&profile);

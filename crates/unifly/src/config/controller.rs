@@ -117,6 +117,7 @@ pub(super) fn build(
         totp_provider,
         profile_name: profile_name.map(str::to_owned),
         no_session_cache: is_cloud,
+        read_only: profile.read_only.unwrap_or(false),
     };
     if matches!(usage, ConnectionUsage::Command) {
         config.refresh_interval_secs = 0;

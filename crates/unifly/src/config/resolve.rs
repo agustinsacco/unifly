@@ -165,6 +165,7 @@ pub fn connection_profile(
         ca_cert: None,
         insecure: None,
         timeout: None,
+        read_only: None,
     };
     Ok((normalized_profile(&profile, global), None))
 }
@@ -193,6 +194,9 @@ pub struct ConnectionOverrides {
     pub insecure: Option<bool>,
     pub timeout: Option<u64>,
     pub no_cache: bool,
+    /// Read-only mode asked for at launch. It adds to the profile's own
+    /// setting and never turns that off.
+    pub read_only: bool,
 }
 
 impl std::fmt::Debug for ConnectionOverrides {
@@ -208,6 +212,7 @@ impl std::fmt::Debug for ConnectionOverrides {
             .field("insecure", &self.insecure)
             .field("timeout", &self.timeout)
             .field("no_cache", &self.no_cache)
+            .field("read_only", &self.read_only)
             .finish()
     }
 }
@@ -222,6 +227,7 @@ impl ConnectionOverrides {
             insecure: global.insecure,
             timeout: global.timeout,
             no_cache: global.no_cache,
+            read_only: global.read_only == Some(true),
         }
     }
 
@@ -257,6 +263,9 @@ impl ConnectionOverrides {
         }
         effective.insecure = self.insecure.or(profile.insecure);
         effective.timeout = self.timeout.or(profile.timeout);
+        if self.read_only {
+            effective.read_only = Some(true);
+        }
         effective
     }
 }
@@ -321,6 +330,7 @@ mod tests {
             demo_seed: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
             no_effects: false,
         }
     }
@@ -342,6 +352,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
         }
     }
 

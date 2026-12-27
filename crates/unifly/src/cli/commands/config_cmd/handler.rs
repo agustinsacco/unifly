@@ -75,6 +75,12 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                         reason: "must be a number (seconds)".into(),
                     })?);
                 }
+                "read_only" | "read-only" => {
+                    profile.read_only = Some(value.parse().map_err(|_| CliError::Validation {
+                        field: "read_only".into(),
+                        reason: "must be 'true' or 'false'".into(),
+                    })?);
+                }
                 "ca_cert" | "ca-cert" => profile.ca_cert = Some(value.into()),
                 other => {
                     return Err(CliError::Validation {
@@ -82,7 +88,7 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                         reason: format!(
                             "unknown config key '{other}'. Valid keys: controller, site, \
                              auth_mode, api_key, api_key_env, api_key_file, host_id, host_id_env, \
-                             username, insecure, timeout, ca_cert"
+                             username, insecure, timeout, ca_cert, read_only"
                         ),
                     });
                 }

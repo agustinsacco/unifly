@@ -88,6 +88,9 @@ pub(super) fn format_config_redacted(cfg: &Config) -> String {
         if let Some(timeout) = profile.timeout {
             let _ = writeln!(out, "timeout = {timeout}");
         }
+        if let Some(read_only) = profile.read_only {
+            let _ = writeln!(out, "read_only = {read_only}");
+        }
     }
 
     out
@@ -115,6 +118,7 @@ pub(super) fn empty_profile() -> Profile {
         ca_cert: None,
         insecure: None,
         timeout: None,
+        read_only: None,
     }
 }
 
@@ -174,6 +178,7 @@ mod tests {
             ca_cert: Some(PathBuf::from("/tmp/unifly.pem")),
             insecure: Some(true),
             timeout: Some(45),
+            read_only: Some(true),
         }
     }
 
@@ -255,6 +260,7 @@ mod tests {
         assert!(rendered.contains("host_id = \"host-123\""));
         assert!(rendered.contains("host_id_env = \"UNIFI_HOST_ID\""));
         assert!(rendered.contains("username = \"bliss\""));
+        assert!(rendered.contains("read_only = true"));
         assert!(rendered.contains("totp_command = [\"oathtool\", \"****\", \"****\"]"));
         assert!(!rendered.contains("super-secret-api-key"));
         assert!(!rendered.contains("super-secret-password"));

@@ -382,6 +382,60 @@ mod tests {
         }
     }
 
+    /// The dashboard opens in read-only mode, and its connection refuses
+    /// every write, whichever source turned the mode on.
+    #[tokio::test]
+    async fn a_read_only_launch_opens_a_connection_that_refuses_writes() {
+        use unifly_api::{Command, CoreError};
+        let server = wiremock::MockServer::start().await;
+        let config = |read_only: &str| {
+            toml::from_str::<Config>(&format!(
+                "[profiles.default]\ncontroller = '{}'\napi_key = 'fixture-key'\n{read_only}",
+                server.uri()
+            ))
+            .expect("fixture")
+        };
+        for (flags, saved, refused) in [
+            (&["unifly", "tui"][..], "", false),
+            (&["unifly", "tui", "--read-only"][..], "", true),
+            (&["unifly", "tui"][..], "read_only = true", true),
+            (
+                &["unifly", "tui", "--read-only=false"][..],
+                "read_only = true",
+                true,
+            ),
+        ] {
+            let controller =
+                super::build_controller_from_config(&global(flags), Some(&config(saved)))
+                    .await
+                    .expect("controller");
+            let answer = controller.execute(Command::RebootController).await;
+            assert_eq!(
+                matches!(answer, Err(CoreError::ReadOnly)),
+                refused,
+                "{flags:?} {saved}: {answer:?}"
+            );
+        }
+        let demo = crate::cli::demo_fleet::controller(&global(&[
+            "unifly",
+            "tui",
+            "--demo-fleet",
+            "--read-only",
+        ]));
+        demo.connect().await.expect("demo connects");
+        assert!(matches!(
+            demo.execute(Command::CreateBackup).await,
+            Err(CoreError::ReadOnly)
+        ));
+        assert!(
+            server
+                .received_requests()
+                .await
+                .expect("requests")
+                .is_empty()
+        );
+    }
+
     #[tokio::test]
     async fn cloud_flags_do_not_send_a_key_to_the_saved_lan_controller() {
         let lan = wiremock::MockServer::start().await;

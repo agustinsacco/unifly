@@ -425,6 +425,9 @@ impl Setup<'_> {
         if let Some(site) = self.site {
             site.clone_into(&mut profile.site);
         }
+        // The guard belongs to the profile name. Someone set it on purpose,
+        // and `--replace` is no reason to lift it.
+        profile.read_only = existing.and_then(|existing| existing.read_only);
         profile
     }
 

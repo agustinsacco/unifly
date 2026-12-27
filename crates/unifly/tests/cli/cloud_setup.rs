@@ -266,6 +266,42 @@ async fn an_existing_profile_needs_replace_and_nothing_is_written_without_it() {
     assert!(!lab.config().expect("saved").contains("office.invalid"));
 }
 
+/// `--replace` points a name at another console. It does not lift the guard
+/// someone put on that name.
+#[tokio::test]
+async fn a_replaced_profile_stays_read_only() {
+    let lab = Lab::new(two_consoles()).await;
+    lab.write_config(
+        "[profiles.office]\ncontroller = 'https://office.invalid'\nread_only = true\n",
+    );
+    lab.run_json(&["--all-consoles", "--replace"]);
+    let saved: toml::Value = toml::from_str(&lab.config().expect("saved")).expect("toml");
+    assert_eq!(
+        saved["profiles"]["office"]["read_only"].as_bool(),
+        Some(true)
+    );
+    assert!(saved["profiles"]["home"].get("read_only").is_none());
+    lab.run_json(&["--all-consoles"]);
+}
+
+/// With JSON asked for, a failed setup leaves one JSON object on stderr.
+#[tokio::test]
+async fn a_failed_setup_reports_json() {
+    let lab = Lab::new(two_consoles()).await;
+    lab.write_key("rejected-key", 0o600);
+    let mut command = unifly_cmd_in(lab.home.path());
+    no_keyring(&mut command, lab.home.path());
+    command
+        .args(["-c", &lab.server.uri(), "-o", "json", "config"])
+        .args(["cloud-setup", "--all-consoles", "--key-file"])
+        .arg(lab.key_path());
+    let output = lab.check(&mut command);
+    let report: Value = serde_json::from_slice(&output.stderr)
+        .unwrap_or_else(|error| panic!("{error}: {}", stderr(&output)));
+    assert_eq!(report["error"]["exit_code"], 3);
+    assert_eq!(report["error"]["outcome"], "not_sent");
+}
+
 #[tokio::test]
 async fn a_dry_run_saves_nothing_and_suggests_the_command_that_does() {
     let lab = Lab::new(json!([

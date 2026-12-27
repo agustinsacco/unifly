@@ -21,6 +21,7 @@ pub mod networks;
 mod policy_refs;
 pub mod protect;
 pub mod radius;
+pub mod schema;
 pub mod settings;
 pub mod sites;
 pub mod stats;
@@ -89,6 +90,7 @@ fn route<'a>(cmd: Command, controller: &'a Controller, global: &'a GlobalOpts) -
         Command::Doctor => local_only("doctor"),
         Command::Config(_) => local_only("config"),
         Command::Completions(_) => local_only("completions"),
+        Command::Schema(_) => local_only("schema"),
         Command::Skill(_) => local_only("skill"),
         #[cfg(feature = "tui")]
         Command::Tui(_) => local_only("tui"),

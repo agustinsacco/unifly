@@ -3,17 +3,24 @@ use std::path::Path;
 
 use crate::cli::error::CliError;
 
+/// Fail unless `confirm` with the same arguments can get an answer.
+pub fn require_prompt(message: &str, yes_flag: bool) -> Result<(), CliError> {
+    if yes_flag || std::io::stdin().is_terminal() {
+        return Ok(());
+    }
+    Err(CliError::NonInteractiveRequiresYes {
+        action: message.into(),
+    })
+}
+
 pub fn confirm(message: &str, yes_flag: bool) -> Result<bool, CliError> {
+    require_prompt(message, yes_flag)?;
     if yes_flag {
         return Ok(true);
     }
 
-    if !std::io::stdin().is_terminal() {
-        return Err(CliError::NonInteractiveRequiresYes {
-            action: message.into(),
-        });
-    }
-
+    // What was said so far explains the question.
+    crate::cli::notes::release();
     let confirmed = dialoguer::Confirm::new()
         .with_prompt(message)
         .default(false)

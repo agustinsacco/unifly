@@ -300,6 +300,10 @@ pub struct Profile {
 
     /// Override timeout.
     pub timeout: Option<u64>,
+
+    /// Refuse commands that change the console. A guard against mistakes,
+    /// not a security boundary: the credentials keep their full access.
+    pub read_only: Option<bool>,
 }
 
 impl std::fmt::Debug for Profile {
@@ -326,6 +330,7 @@ impl std::fmt::Debug for Profile {
             .field("ca_cert", &self.ca_cert)
             .field("insecure", &self.insecure)
             .field("timeout", &self.timeout)
+            .field("read_only", &self.read_only)
             .finish()
     }
 }
@@ -509,7 +514,7 @@ fn value_is_safe_to_show(path: &[String]) -> bool {
         "effects",
         "chart_quality",
     ];
-    const PROFILE: [&str; 11] = [
+    const PROFILE: [&str; 12] = [
         "controller",
         "site",
         "auth_mode",
@@ -521,6 +526,7 @@ fn value_is_safe_to_show(path: &[String]) -> bool {
         "ca_cert",
         "insecure",
         "timeout",
+        "read_only",
     ];
     const DEMO: [&str; 2] = ["enabled", "show"];
 
@@ -1060,6 +1066,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: Some(45),
+            read_only: None,
         }
     }
 

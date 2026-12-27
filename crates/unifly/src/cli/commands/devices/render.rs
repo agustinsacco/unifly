@@ -633,6 +633,7 @@ mod tests {
             yes: false,
             insecure: None,
             timeout: None,
+            read_only: None,
             no_effects: false,
         })
     }

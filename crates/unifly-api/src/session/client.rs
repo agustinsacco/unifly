@@ -714,8 +714,13 @@ impl SessionClient {
     ) -> Result<Vec<T>, Error> {
         debug!("POST {}", url);
 
+        let queries = is_stat_route(&url);
         let builder = self.apply_csrf(self.http.post(url).json(body));
-        let resp = self.send_write(builder).await?;
+        let resp = if queries {
+            builder.send().await.map_err(|e| self.transport_error(e))?
+        } else {
+            self.send_write(builder).await?
+        };
 
         self.parse_envelope(resp).await
     }
@@ -1002,6 +1007,19 @@ impl SessionClient {
     }
 }
 
+/// Whether `url` is a `stat` route, which takes a query in the body and
+/// changes nothing. Only the route itself counts: a site can be named `stat`.
+fn is_stat_route(url: &Url) -> bool {
+    let Some((_, route)) = url.path().split_once("/api/") else {
+        return false;
+    };
+    let mut segments = route.split('/');
+    match segments.next() {
+        Some("s") => segments.nth(1) == Some("stat"),
+        first => first == Some("stat"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use url::Url;
@@ -1018,6 +1036,23 @@ mod tests {
             ControllerPlatform::ClassicController,
             auth,
         )
+    }
+
+    #[test]
+    fn only_the_stat_route_is_a_query_sent_by_post() {
+        for (path, expected) in [
+            ("/proxy/network/api/s/default/stat/device", true),
+            ("/api/s/default/stat/sitedpi", true),
+            ("/api/stat/sites", true),
+            ("/api/s/stat/cmd/devmgr", false),
+            ("/proxy/network/api/s/stat/rest/user", false),
+            ("/api/s/default/cmd/stat", false),
+        ] {
+            let url = format!("https://controller.test{path}")
+                .parse()
+                .expect("url");
+            assert_eq!(super::is_stat_route(&url), expected, "{path}");
+        }
     }
 
     #[test]

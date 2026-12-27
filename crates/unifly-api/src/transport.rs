@@ -138,8 +138,7 @@ fn stay_on_host() -> redirect::Policy {
 /// Whether a client has sent a request that may have changed something.
 ///
 /// A failed connect does not count: the request never left. Everything else
-/// does, a timeout and a refusal included, and so does a query sent by POST,
-/// because the transport cannot tell it from a write.
+/// does, a timeout and a refusal included.
 #[derive(Debug, Default)]
 pub(crate) struct WriteMark(std::sync::atomic::AtomicBool);
 

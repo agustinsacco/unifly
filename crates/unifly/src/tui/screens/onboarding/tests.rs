@@ -878,6 +878,7 @@ fn launch_flags_prefill_the_steps_that_show_them_and_the_rest_stay_flags() {
             insecure: Some(true),
             timeout: Some(7),
             no_cache: true,
+            read_only: true,
             ..ConnectionOverrides::default()
         },
         ..Session::default()
@@ -923,6 +924,7 @@ fn launch_flags_prefill_the_steps_that_show_them_and_the_rest_stay_flags() {
     };
     assert_eq!(flags.timeout, Some(7));
     assert!(flags.no_cache);
+    assert!(flags.read_only, "setup does not lift the guard");
     assert_eq!(flags.controller, None, "saved in the profile instead");
     assert_eq!(flags.site, None);
 }

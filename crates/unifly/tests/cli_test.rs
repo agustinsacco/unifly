@@ -4,6 +4,9 @@
 //! and error handling — all without requiring a live UniFi controller.
 #![allow(clippy::unwrap_used)]
 
+#[path = "cli/agent_contract.rs"]
+mod agent_contract;
+
 #[path = "cli/guest_access.rs"]
 mod guest_access;
 
@@ -83,7 +86,8 @@ fn unifly_cmd() -> assert_cmd::Command {
         .env_remove("UNIFI_PASSWORD")
         .env_remove("UNIFI_DEMO")
         .env_remove("UNIFI_DEMO_FLEET")
-        .env_remove("UNIFI_DEMO_SEED");
+        .env_remove("UNIFI_DEMO_SEED")
+        .env_remove("UNIFI_READ_ONLY");
     cmd
 }
 
@@ -107,7 +111,8 @@ fn unifly_cmd_in(config_home: &std::path::Path) -> assert_cmd::Command {
         .env_remove("UNIFI_PASSWORD")
         .env_remove("UNIFI_DEMO")
         .env_remove("UNIFI_DEMO_FLEET")
-        .env_remove("UNIFI_DEMO_SEED");
+        .env_remove("UNIFI_DEMO_SEED")
+        .env_remove("UNIFI_READ_ONLY");
     cmd
 }
 

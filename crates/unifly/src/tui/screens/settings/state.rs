@@ -283,6 +283,7 @@ impl SettingsScreen {
         let launch = &self.session.overrides;
         let mut kept = ConnectionOverrides {
             no_cache: launch.no_cache,
+            read_only: launch.read_only,
             ..ConnectionOverrides::default()
         };
         if !self.shows_session_profile() {
