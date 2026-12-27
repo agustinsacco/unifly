@@ -1,9 +1,12 @@
 //! Config subcommand handlers.
 
+mod cloud_setup;
 mod handler;
 mod interactive;
 mod pending_secrets;
 mod support;
+
+pub use cloud_setup::is_unattended_setup;
 
 use crate::cli::args::{ConfigArgs, GlobalOpts};
 use crate::cli::error::CliError;

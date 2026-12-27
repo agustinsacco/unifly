@@ -115,6 +115,16 @@ pub enum CliError {
         identifier: String,
     },
 
+    #[error("Profiles exist with other settings: {names}")]
+    #[diagnostic(
+        code(unifly::profiles_exist),
+        help(
+            "Nothing was saved. Add --replace to overwrite them, or give the new profile \
+             another name with --name 'CONSOLE=NAME'."
+        )
+    )]
+    ProfilesExist { names: String },
+
     #[error("Site '{name}' not found on this controller")]
     #[diagnostic(
         code(unifi::site_not_found),
@@ -314,7 +324,9 @@ impl CliError {
             Self::NotFound { .. } | Self::NotFoundUnlisted { .. } | Self::SiteNotFound { .. } => {
                 exit_code::NOT_FOUND
             }
-            Self::Conflict { .. } | Self::SkillFileExists { .. } => exit_code::CONFLICT,
+            Self::Conflict { .. } | Self::ProfilesExist { .. } | Self::SkillFileExists { .. } => {
+                exit_code::CONFLICT
+            }
             Self::Timeout { .. } => exit_code::TIMEOUT,
             Self::Validation { .. }
             | Self::InvalidConfig { .. }

@@ -119,7 +119,7 @@ pub(super) fn keyring_error(label: &str, error: &SecretStoreError) -> CliError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
 
@@ -132,13 +132,13 @@ mod tests {
     /// In-memory stand-in for the OS keyring; `refuse` names a key it will
     /// not take.
     #[derive(Default)]
-    struct MemoryStore {
+    pub(crate) struct MemoryStore {
         entries: RefCell<HashMap<String, String>>,
         refuse: Option<&'static str>,
     }
 
     impl MemoryStore {
-        fn with(entries: &[(&str, &str)]) -> Self {
+        pub(crate) fn with(entries: &[(&str, &str)]) -> Self {
             let store = Self::default();
             for (key, secret) in entries {
                 store
@@ -149,7 +149,7 @@ mod tests {
             store
         }
 
-        fn secret(&self, key: &str) -> Option<String> {
+        pub(crate) fn secret(&self, key: &str) -> Option<String> {
             self.entries.borrow().get(key).cloned()
         }
     }

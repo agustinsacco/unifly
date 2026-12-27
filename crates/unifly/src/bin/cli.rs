@@ -170,11 +170,15 @@ async fn run(cli: Cli, command_path: &str) -> Result<(), CliError> {
     }
 
     let Cli { global, command } = cli;
+    let brings_its_key = commands::config_cmd::is_unattended_setup(&command);
     let result = if global.all_sites {
         Box::pin(run_on_all_sites(&global, command_path)).await
     } else {
         Box::pin(run_command(command, &global, command_path)).await
     };
+    if brings_its_key {
+        return result;
+    }
     result.map_err(|err| explain_credentials(err, &global))
 }
 
@@ -220,7 +224,7 @@ async fn run_command(
         }
 
         Command::Config(args) => {
-            if matches!(&args.command, ConfigCommand::CloudSetup) {
+            if matches!(&args.command, ConfigCommand::CloudSetup(_)) {
                 init_tracing(global.verbose);
             }
             commands::config_cmd::handle(args, global).await

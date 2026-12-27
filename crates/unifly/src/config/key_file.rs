@@ -120,16 +120,13 @@ mod tests {
 
     use super::{MAX_KEY_BYTES, read, read_key, resolve_against};
 
+    #[cfg(unix)]
     fn key_file(dir: &Path, content: &[u8], mode: u32) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+
         let path = dir.join("site-manager.key");
         std::fs::write(&path, content).expect("key file");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("mode");
-        }
-        #[cfg(not(unix))]
-        let _ = mode;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("mode");
         path
     }
 

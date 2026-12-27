@@ -3,7 +3,8 @@ use crate::cli::error::CliError;
 use crate::cli::output;
 use crate::config::resolve;
 
-use super::interactive::{run_cloud_setup, run_init, store_profile_secrets};
+use super::cloud_setup;
+use super::interactive::{run_init, store_profile_secrets};
 use super::support::{
     empty_profile, format_config_redacted, redact_secrets, resolve_set_target, save_config,
 };
@@ -12,7 +13,7 @@ use super::support::{
 pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), CliError> {
     match args.command {
         ConfigCommand::Init => run_init(global),
-        ConfigCommand::CloudSetup => run_cloud_setup(global).await,
+        ConfigCommand::CloudSetup(args) => cloud_setup::handle(&args, global).await,
 
         ConfigCommand::Show => {
             let mut cfg = crate::config::load_config()?;

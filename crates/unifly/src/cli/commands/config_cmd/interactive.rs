@@ -207,7 +207,7 @@ fn likely_self_signed(controller: &str) -> bool {
     }
 }
 
-fn slugify_profile_name(name: &str) -> String {
+pub(super) fn slugify_profile_name(name: &str) -> String {
     let mut slug = String::new();
     let mut last_dash = false;
 
@@ -692,7 +692,7 @@ pub(super) fn run_init(global: &GlobalOpts) -> Result<(), CliError> {
     Ok(())
 }
 
-fn cloud_setup_url(controller: Option<&str>) -> Result<&str, CliError> {
+pub(super) fn cloud_setup_url(controller: Option<&str>) -> Result<&str, CliError> {
     let base = controller
         .unwrap_or(crate::config::DEFAULT_CLOUD_CONTROLLER_URL)
         .trim()

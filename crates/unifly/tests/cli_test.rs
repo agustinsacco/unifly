@@ -16,6 +16,11 @@ mod protect;
 #[path = "cli/all_sites.rs"]
 mod all_sites;
 
+// Windows ignores the environment when it looks for the config directory.
+#[cfg(unix)]
+#[path = "cli/cloud_setup.rs"]
+mod cloud_setup;
+
 #[path = "cli/acl.rs"]
 mod acl;
 
