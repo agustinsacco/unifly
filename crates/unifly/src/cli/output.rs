@@ -286,13 +286,39 @@ pub fn print_after_write(output: &str, quiet: bool) {
     }
 }
 
+tokio::task_local! {
+    /// Set while a command's output is collected instead of printed.
+    static CAPTURE: std::cell::RefCell<String>;
+}
+
+/// Run `command` and return what it would have written to stdout with its
+/// result, so a caller can combine the answers of several runs.
+#[allow(clippy::future_not_send)]
+pub async fn captured<F: Future>(command: F) -> (F::Output, String) {
+    CAPTURE
+        .scope(std::cell::RefCell::default(), async {
+            let result = command.await;
+            (result, CAPTURE.with(std::cell::RefCell::take))
+        })
+        .await
+}
+
 /// Write to stdout. A closed pipe is the reader being done, not a failure;
 /// anything else, such as a full disk, means the output was lost.
 pub fn write_stdout(text: &str) -> io::Result<()> {
+    if CAPTURE
+        .try_with(|captured| captured.borrow_mut().push_str(text))
+        .is_ok()
+    {
+        return Ok(());
+    }
+    write_stdout_bytes(text.as_bytes())
+}
+
+/// Write bytes that are not text, such as an image, to stdout.
+pub fn write_stdout_bytes(bytes: &[u8]) -> io::Result<()> {
     let mut stdout = io::stdout().lock();
-    let written = stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| stdout.flush());
+    let written = stdout.write_all(bytes).and_then(|()| stdout.flush());
     match written {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
         written => written,

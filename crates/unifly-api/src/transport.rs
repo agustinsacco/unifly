@@ -47,6 +47,52 @@ impl Default for TransportConfig {
     }
 }
 
+/// How long a throttled read waits in total before it gives up. The cloud
+/// connector counts requests over a rolling minute, so this outlasts a burst.
+const THROTTLE_PATIENCE: Duration = Duration::from_secs(60);
+/// A longer `Retry-After` is an outage to report, not a pause to sit through.
+const LONGEST_PAUSE: u64 = 10;
+
+/// Send a read through the cloud connector, which allows each console 100
+/// requests a minute. A throttled read waits as long as it is told to and
+/// goes again; anything else, a write above all, is sent exactly once.
+pub(crate) async fn send_patiently(
+    request: reqwest::RequestBuilder,
+) -> reqwest::Result<reqwest::Response> {
+    let (client, request) = request.build_split();
+    let request = request?;
+    let mut waited = Duration::ZERO;
+    loop {
+        let again = (request.method() == reqwest::Method::GET)
+            .then(|| request.try_clone())
+            .flatten();
+        let Some(attempt) = again else {
+            return client.execute(request).await;
+        };
+        let response = client.execute(attempt).await?;
+        if response.status() != reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Ok(response);
+        }
+        let pause = retry_after_secs(response.headers()).unwrap_or(5).max(1);
+        if pause > LONGEST_PAUSE || waited >= THROTTLE_PATIENCE {
+            return Ok(response);
+        }
+        tracing::warn!("Site Manager is limiting requests to this console; waiting {pause}s");
+        let pause = Duration::from_secs(pause);
+        tokio::time::sleep(pause).await;
+        waited += pause;
+    }
+}
+
+/// The seconds in a `Retry-After` header, such as `5` or `2.345s`, rounded up.
+pub(crate) fn retry_after_secs(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    let value = headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?;
+    let value = value.trim().trim_end_matches('s');
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
+    let rounds_up = fraction.chars().any(|digit| digit != '0');
+    Some(whole.parse::<u64>().ok()? + u64::from(rounds_up))
+}
+
 /// How unifly names itself to controllers and the cloud API.
 const USER_AGENT: &str = concat!("unifly/", env!("CARGO_PKG_VERSION"));
 

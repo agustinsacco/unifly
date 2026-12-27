@@ -3,6 +3,7 @@
 pub mod acl;
 pub mod admin;
 pub mod alarms;
+pub mod all_sites;
 pub mod api;
 pub mod clients;
 pub mod cloud;
@@ -18,6 +19,7 @@ pub mod hotspot;
 pub mod nat;
 pub mod networks;
 mod policy_refs;
+pub mod protect;
 pub mod radius;
 pub mod settings;
 pub mod sites;
@@ -82,6 +84,7 @@ fn route<'a>(cmd: Command, controller: &'a Controller, global: &'a GlobalOpts) -
         Command::Wifi(args) => Box::pin(wifi::handle(controller, args, global)),
         // The binary runs these before it builds a controller.
         Command::Cloud(_) => local_only("cloud"),
+        Command::Protect(_) => local_only("protect"),
         Command::CheckUpdate => local_only("check-update"),
         Command::Doctor => local_only("doctor"),
         Command::Config(_) => local_only("config"),

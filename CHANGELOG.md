@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `unifly protect` manages UniFi Protect: list cameras, sensors, lights, chimes
+  and other devices, save camera snapshots, change settings, move PTZ cameras,
+  arm the alarm, and send raw requests. It works with a local API key and
+  through the cloud connector.
+- `--all-sites` runs a read on every console a Site Manager key can reach and
+  names the console in each answer. Writes are refused.
+- `unifly-api` has a `ProtectClient`.
+
+### Changed
+
+- Cloud profiles reach the Session API through the connector: statistics,
+  events, NAT, switch ports, site settings, VPN and WiFi diagnostics. Only the
+  live event WebSocket still needs a direct connection.
+- Reads through the cloud connector wait when a console's limit of 100 requests
+  a minute is reached, instead of failing. Writes are never sent again.
+
 ## [0.18.0] - 2026-12-23
 
 ### Added

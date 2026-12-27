@@ -3,7 +3,7 @@
 use std::io::Write as _;
 
 use clap::parser::ValueSource;
-use clap::{CommandFactory, FromArgMatches, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
 use tracing_subscriber::EnvFilter;
 
 use unifly::cli::args::{Cli, Command, ConfigCommand, EventsCommand, GlobalOpts};
@@ -170,8 +170,28 @@ async fn run(cli: Cli, command_path: &str) -> Result<(), CliError> {
     }
 
     let Cli { global, command } = cli;
-    let result = run_command(command, &global, command_path).await;
+    let result = if global.all_sites {
+        run_on_all_sites(&global, command_path).await
+    } else {
+        run_command(command, &global, command_path).await
+    };
     result.map_err(|err| explain_credentials(err, &global))
+}
+
+/// Answer one read from every console. Commands are consumed when they run,
+/// so each console parses the same arguments again.
+#[allow(clippy::future_not_send)]
+async fn run_on_all_sites(global: &GlobalOpts, command_path: &str) -> Result<(), CliError> {
+    init_tracing(global.verbose);
+    commands::all_sites::handle(command_path, global, |selected| {
+        Box::pin(async move {
+            match Cli::parse().command {
+                Command::Protect(args) => commands::protect::handle(args, &selected).await,
+                command => run_on_controller(command, &selected, command_path, false).await,
+            }
+        })
+    })
+    .await
 }
 
 #[allow(clippy::future_not_send)]
@@ -192,6 +212,11 @@ async fn run_command(
                 init_tracing(global.verbose);
             }
             commands::cloud::handle(args, global).await
+        }
+
+        Command::Protect(args) => {
+            init_tracing(global.verbose);
+            commands::protect::handle(args, global).await
         }
 
         Command::Config(args) => {
@@ -227,59 +252,70 @@ async fn run_command(
 
         cmd => {
             init_tracing(global.verbose);
-            let controller = if global.demo_fleet {
-                demo_fleet::controller(global)
-            } else {
-                let mut controller_config = build_controller_config(global).await?;
-                commands::util::require_http_url(controller_config.url.as_str())?;
-                controller_config.websocket_enabled = command_uses_websocket(&cmd);
-                Controller::new(controller_config)
-            };
-            let check = updates::enabled(global).then(|| updates::background(false));
-            if command_needs_initial_refresh(&cmd)
-                && !matches!(
-                    command_path,
-                    "vpn health"
-                        | "firewall audit"
-                        | "firewall policies list"
-                        | "firewall policies get"
-                        | "firewall zones list"
-                        | "firewall zones get"
-                        | "firewall groups list"
-                        | "firewall groups get"
-                )
-            {
-                controller
-                    .connect_inventory()
-                    .await
-                    .map_err(CliError::from)?;
-            } else {
-                controller
-                    .connect_lightweight()
-                    .await
-                    .map_err(CliError::from)?;
-            }
-            for warning in controller.take_warnings().await {
-                if !global.quiet {
-                    let _ = writeln!(std::io::stderr(), "warning: {warning}");
-                }
-            }
-
-            tracing::debug!(command = command_path, "dispatching command");
-            let result = commands::dispatch(cmd, &controller, global).await;
-
-            controller.disconnect().await;
-            // Never wait for GitHub or interrupt a confirmation prompt.
-            if result.is_ok()
-                && let Some(mut task) = check
-                && let Ok(notice) = task.try_recv()
-            {
-                let _ = writeln!(std::io::stderr(), "{}", notice.message());
-                notice.shown();
-            }
-            result
+            run_on_controller(cmd, global, command_path, true).await
         }
     }
+}
+
+/// Connect to one controller, run `cmd` against it, and disconnect.
+#[allow(clippy::future_not_send)]
+async fn run_on_controller(
+    cmd: Command,
+    global: &GlobalOpts,
+    command_path: &str,
+    check_updates: bool,
+) -> Result<(), CliError> {
+    let controller = if global.demo_fleet {
+        demo_fleet::controller(global)
+    } else {
+        let mut controller_config = build_controller_config(global).await?;
+        commands::util::require_http_url(controller_config.url.as_str())?;
+        controller_config.websocket_enabled = command_uses_websocket(&cmd);
+        Controller::new(controller_config)
+    };
+    let check = (check_updates && updates::enabled(global)).then(|| updates::background(false));
+    if command_needs_initial_refresh(&cmd)
+        && !matches!(
+            command_path,
+            "vpn health"
+                | "firewall audit"
+                | "firewall policies list"
+                | "firewall policies get"
+                | "firewall zones list"
+                | "firewall zones get"
+                | "firewall groups list"
+                | "firewall groups get"
+        )
+    {
+        controller
+            .connect_inventory()
+            .await
+            .map_err(CliError::from)?;
+    } else {
+        controller
+            .connect_lightweight()
+            .await
+            .map_err(CliError::from)?;
+    }
+    for warning in controller.take_warnings().await {
+        if !global.quiet {
+            let _ = writeln!(std::io::stderr(), "warning: {warning}");
+        }
+    }
+
+    tracing::debug!(command = command_path, "dispatching command");
+    let result = commands::dispatch(cmd, &controller, global).await;
+
+    controller.disconnect().await;
+    // Never wait for GitHub or interrupt a confirmation prompt.
+    if result.is_ok()
+        && let Some(mut task) = check
+        && let Ok(notice) = task.try_recv()
+    {
+        let _ = writeln!(std::io::stderr(), "{}", notice.message());
+        notice.shown();
+    }
+    result
 }
 
 /// Fit credential hints to the command's actual source of credentials:

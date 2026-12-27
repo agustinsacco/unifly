@@ -619,6 +619,7 @@ mod tests {
             site: None,
             api_key: None,
             host_id: None,
+            all_sites: false,
             totp: None,
             no_cache: false,
             demo: false,

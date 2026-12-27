@@ -31,7 +31,7 @@ mod refresh;
 mod runtime;
 pub(crate) mod session_queries;
 mod subscriptions;
-mod support;
+pub(crate) mod support;
 
 #[cfg(feature = "demo")]
 pub(crate) use commands::fixed_ip;

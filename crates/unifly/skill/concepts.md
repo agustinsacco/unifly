@@ -16,9 +16,9 @@ codes. This topic covers what sits behind them.
 - **Site Manager** (needs its own API key): everything under `cloud`.
 
 A self-hosted controller, unlike UniFi OS, may refuse an API key on Session
-routes. A cloud profile reaches the Integration API through the connector and has
-no Session access at all, so `system health` cannot test a cloud connection; use
-`devices list`.
+routes. A cloud profile reaches both APIs through the connector, except
+for live events. Each console allows 100 requests a minute: throttled reads wait,
+throttled writes fail and are not sent again.
 
 With only the Integration API, client and device records arrive without wireless
 detail, bandwidth, or uplinks. Those fields are `null`: unknown, not zero.

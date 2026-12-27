@@ -278,10 +278,24 @@ JSON.
 
 `cloud` commands read Site Manager with its own API key, never a LAN profile's
 key. `cloud whoami` reports what the key can see and when it expires. A cloud
-profile can also run any Integration command against one console, set by
+profile can also run any command but `events watch` against one console, set by
 `--host-id` or found automatically when there is only one. `cloud switch` saves a
 new default site to the profile; use `--site` for a single command. ISP metrics
 can be partial, with a warning on stderr.
+
+`--all-sites` runs a read on every console and is refused for writes. JSON is one
+array of `{console, ok, data, error}`. Match on `console.id`: two consoles can
+report the same site ID. It exits 1 when any console failed, with the other
+answers still on stdout.
+
+## Protect
+
+`protect` commands need an API key and never touch the Network application.
+Name a device by ID, MAC address or name; a name two devices share is refused.
+`protect cameras snapshot` writes a JPEG to the current directory, `--out FILE`, or
+stdout with `--out -`. `set` takes a JSON object with only the fields to change.
+`protect arm enable`, `protect arm disable` and `protect api` with a method other
+than GET ask for confirmation.
 
 ## Release checks
 

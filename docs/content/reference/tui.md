@@ -539,9 +539,7 @@ The TUI works with every authentication mode. What a screen can read and change 
 - **API Key** covers both APIs on UniFi OS: the key also signs the session HTTP endpoints. Events arrive by polling, since the WebSocket needs a cookie login.
 - **Username/Password** has no Integration API, so the Networks, DNS, and Vouchers sub-tabs, the Firewall policies, zones, and ACL rules, and the WiFi SSIDs sub-tab ask for an API key.
 - **Hybrid** reaches everything, with live events.
-- **Cloud** routes Integration API traffic through the [Site Manager connector](@/guide/cloud.md), one console at a time, with no controller session. Session-backed screens say so and stay empty, and client rows miss their session enrichment fields.
-
-On a cloud profile's Devices screen, `R` restart, `L` locate, `A` adopt, `F` remove, and the port power cycle work, since they go through the Integration API the connector proxies. `U` upgrade, `P` provision, the speed test, and port profiles with their PoE and rename keys need a controller session: the Ports tab says so in place of the profile columns, and each of those keys says so and sends nothing. On the Clients screen the same goes for `I` fixed IP, `A` guest authorization, and `F` forget, and the Blocked filter lists only the blocked clients that are connected.
+- **Cloud** routes both APIs through the [Site Manager connector](@/guide/cloud.md), one console at a time. Events arrive by polling.
 
 {% <tip> %}
 **API Key mode** works for most of the TUI on UniFi OS. Use **Hybrid mode** when you want events pushed live over the WebSocket instead of picked up by polling.

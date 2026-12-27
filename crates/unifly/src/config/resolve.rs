@@ -293,6 +293,7 @@ mod tests {
             site: None,
             api_key: Some("flag-api-key".into()),
             host_id: None,
+            all_sites: false,
             output: OutputFormat::Table,
             color: ColorMode::Auto,
             theme: None,

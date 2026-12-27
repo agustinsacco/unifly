@@ -51,13 +51,12 @@ pub enum ControllerPlatform {
 impl ControllerPlatform {
     /// The path prefix for session API endpoints.
     ///
-    /// Returns `None` for [`Cloud`](Self::Cloud) because the session API
-    /// is not available via the cloud connector.
+    /// The cloud connector proxies these routes too, for keys whose grant
+    /// covers the Network application's private API.
     pub fn session_prefix(&self) -> Option<&'static str> {
         match self {
-            Self::UnifiOs => Some("/proxy/network"),
+            Self::UnifiOs | Self::Cloud => Some("/proxy/network"),
             Self::ClassicController => Some(""),
-            Self::Cloud => None,
         }
     }
 

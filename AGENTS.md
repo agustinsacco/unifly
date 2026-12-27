@@ -15,8 +15,8 @@ For end-user documentation see `README.md`. For contributor workflow see
 unifly is a Rust CLI and TUI for managing Ubiquiti UniFi network
 infrastructure. A single `unifly` binary ships three user-facing surfaces:
 
-- **CLI commands** (`unifly devices list`, etc.): 31 top-level commands
-  (30 without the `tui` feature). `unifly skill commands` prints the full
+- **CLI commands** (`unifly devices list`, etc.): 32 top-level commands
+  (31 without the `tui` feature). `unifly skill commands` prints the full
   inventory, generated from Clap.
 - **TUI dashboard** (`unifly tui`): an 11-screen Ratatui interface for
   real-time monitoring and interactive management. Nine screens have a tab;
@@ -233,9 +233,12 @@ across controller variants.
 
 **Cloud mode covers both fleet and connector paths.** `unifly cloud ...`
 talks directly to the Site Manager fleet API at `api.ui.com/v1/`, while
-regular Integration-backed commands can tunnel through the cloud connector
-when `auth_mode = "cloud"` or `--host-id` is set. Session-only commands still
-require direct controller/session access.
+regular commands, Session ones included, tunnel through the cloud connector
+when `auth_mode = "cloud"` or `--host-id` is set. Only the event WebSocket still
+requires direct controller access.
+
+**Protect has its own client.** `unifly protect` builds a `ProtectClient` and
+never a `Controller`, so it works while the Network application is down.
 
 ---
 

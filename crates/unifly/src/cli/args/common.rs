@@ -6,7 +6,7 @@ use super::ListFilter;
 const GLOBAL_OPTIONS: &str = "Global options";
 
 /// Controller URL, site, auth, and output options shared by all commands.
-#[derive(Debug, Args)]
+#[derive(Debug, Clone, Args)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct GlobalOpts {
     /// Controller profile to use
@@ -28,6 +28,14 @@ pub struct GlobalOpts {
     /// Console ID, for reaching a controller through Site Manager
     #[arg(long, env = "UNIFI_HOST_ID", global = true, help_heading = GLOBAL_OPTIONS)]
     pub host_id: Option<String>,
+
+    /// Run a read on every console the Site Manager key can reach
+    #[arg(
+        long,
+        global = true, help_heading = GLOBAL_OPTIONS,
+        conflicts_with_all = ["host_id", "demo_fleet"]
+    )]
+    pub all_sites: bool,
 
     /// Output format
     #[arg(

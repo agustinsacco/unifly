@@ -9,7 +9,7 @@ Want something here sooner, or something that is missing? [Open an issue](https:
 ### Controller access
 
 - **Live events need a password.** An API key covers reads and writes on UniFi OS, including most of the Session API, but the event WebSocket only accepts a login. `events watch` needs a `hybrid` or `session` profile.
-- **Cloud profiles reach the Integration API only.** Site Manager does not proxy the Session API, so statistics, events, NAT, switch ports, and site settings need a direct connection to the console.
+- **Cloud profiles have no live events.** Site Manager does not proxy the event WebSocket, and it allows each console 100 requests a minute.
 - **The Session API is undocumented.** Ubiquiti can change it in any release. unifly asks the controller which generation of a route it has where two are known, and reports an error for anything it does not recognize.
 - **CI runs against Network 10.0 only.** The end-to-end suite uses a simulated controller, which has no Integration API key and no Network 11 release. Those paths rely on mock servers and on tests against the published API specifications.
 

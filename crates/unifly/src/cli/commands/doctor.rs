@@ -119,19 +119,17 @@ impl Report {
             };
             self.check(name, Ok("Site resolved."));
         }
-        if !is_cloud {
-            let health = if controller.has_session_access().await {
-                controller
-                    .get_site_health()
-                    .await
-                    .map(|_| "Site health is readable.")
-                    .map_err(|e| connection_hint(&e))
-            } else {
-                Err("Session login failed. Check your username, password and MFA settings.")
-            };
-            self.capabilities.session_http = Some(health.is_ok());
-            self.check("Session HTTP", health);
-        }
+        let health = if controller.has_session_access().await {
+            controller
+                .get_site_health()
+                .await
+                .map(|_| "Site health is readable.")
+                .map_err(|e| connection_hint(&e))
+        } else {
+            Err("Session login failed. Check your username, password and MFA settings.")
+        };
+        self.capabilities.session_http = Some(health.is_ok());
+        self.check("Session HTTP", health);
         self.capabilities.live_event_cookie = Some(controller.has_live_event_access().await);
         controller.disconnect().await;
     }

@@ -1093,7 +1093,7 @@ mod tests {
             let controller = Controller::new(connection);
             controller.connect_lightweight().await.expect("connector");
             assert!(controller.has_integration_access().await);
-            assert!(!controller.has_session_access().await);
+            assert!(controller.has_session_access().await);
             controller.disconnect().await;
         }
         server.verify().await;

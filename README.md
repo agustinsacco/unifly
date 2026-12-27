@@ -88,7 +88,7 @@ UniFi controllers expose multiple APIs with different capabilities. unifly unifi
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 🔮 **Triple-Path API Engine** | Integration API + Session API via a single API key on UniFi OS, plus Site Manager cloud fleet and connector support. Hybrid mode adds WebSocket for live event streaming                                            |
 | ⚡ **Real-Time TUI**          | 11-screen dashboard and network client: live traffic charts in real pixels (Kitty/Sixel/iTerm2), zoomable topology, 39 themes, plus device, client, network, firewall, and SSID management                          |
-| 🦋 **31 Top-Level Commands**  | Devices and switch port config-as-code, clients, networks, WiFi, firewall policies/zones/groups, ACLs, NAT, DNS, full VPN surface, DPI, RADIUS, site settings, topology, cloud fleet, raw API passthrough, `tui`... |
+| 🦋 **32 Top-Level Commands**  | Devices and switch port config-as-code, clients, networks, WiFi, firewall policies/zones/groups, ACLs, NAT, DNS, full VPN surface, DPI, RADIUS, site settings, topology, cloud fleet, raw API passthrough, `tui`... |
 | 📡 **Wi-Fi Observability**    | Neighboring APs, regulatory channels, per-client Wi-Fi experience scores, roam timelines                                                                                                                            |
 | 💎 **Flexible Output**        | Table, JSON, compact JSON, YAML, and plain text. Pipe-friendly for scripting                                                                                                                                        |
 | 🔒 **Secure Credentials**     | OS keyring storage for API keys and passwords by default. Explicit `api_key` / `password` in TOML config wins when set, useful for headless or shared machines.                                                     |
@@ -169,7 +169,7 @@ See the [quick start](https://hyperb1iss.github.io/unifly/guide/quick-start/) fo
 | **API Key**           | You have a UniFi OS console. Start here                | Nearly every command: config changes, device commands, stats, Wi-Fi observability, and `events list` |
 | **Hybrid**            | You also want live events                              | Everything above plus `events watch` and the TUI's live stream                                       |
 | **Username/Password** | Your controller has no API keys                        | Session data and live events, but not networks, WiFi, DNS, ACL, or firewall policies                 |
-| **Cloud**             | You can only reach the controller through Site Manager | Fleet queries, plus Integration API commands on one console                                          |
+| **Cloud**             | You can only reach the controller through Site Manager | Fleet queries, plus everything but live events on each console                                       |
 
 `unifly config init` sets up the first three and `unifly config cloud-setup` handles the last. Credentials go to your OS keyring unless you choose plaintext.
 

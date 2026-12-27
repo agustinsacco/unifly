@@ -144,11 +144,20 @@ async fn cloud_checks_both_identity_and_console() {
         })))
         .mount(&server)
         .await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/v1/connector/consoles/lab/proxy/network/api/s/default/stat/health",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "meta": {"rc": "ok"}, "data": [{"subsystem": "wan", "status": "ok"}]
+        })))
+        .mount(&server)
+        .await;
     let data = report(mock_cmd(&server).args(["--host-id", "lab", "doctor"]), true);
     assert_eq!(data["status"], "ok");
     assert_eq!(data["capabilities"]["cloud_identity"], true);
     assert_eq!(data["capabilities"]["integration"], true);
-    assert!(data["capabilities"]["session_http"].is_null());
+    assert_eq!(data["capabilities"]["session_http"], true);
     let failed = report(
         mock_cmd(&server).args(["--host-id", "other", "doctor"]),
         false,

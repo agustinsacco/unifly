@@ -86,9 +86,9 @@ unifly config cloud-setup              # Guided setup: validates the key,
 Two distinct surfaces run on this key:
 
 - **Fleet queries** (`unifly cloud hosts|sites|devices|isp|sdwan`) talk to the Site Manager fleet API directly and need no `host_id` at all.
-- **Connector-routed commands**: with `auth_mode = "cloud"`, regular Integration-backed commands (`networks list`, `wifi create`, `firewall policies list`, ...) tunnel through the cloud connector to the console named by `host_id`. When the API key sees exactly one console (or exactly one you own), unifly resolves `host_id` automatically; otherwise set it in the profile or pass `--host-id`.
+- **Connector-routed commands**: with `auth_mode = "cloud"`, regular commands (`networks list`, `wifi create`, `firewall policies list`, ...) tunnel through the cloud connector to the console named by `host_id`. When the API key sees exactly one console (or exactly one you own), unifly resolves `host_id` automatically; otherwise set it in the profile or pass `--host-id`.
 
-Commands that need the Session API (`events`, `stats`, `devices upgrade`, `admin`) do not go through the connector and need direct controller access. The full walkthrough lives on the [Cloud & Site Manager page](@/guide/cloud.md).
+Session API commands (`events list`, `stats`, `devices upgrade`, `admin`) go through the connector too. Only `events watch` needs direct controller access. The full walkthrough lives on the [Cloud & Site Manager page](@/guide/cloud.md).
 
 ## Credential Storage
 

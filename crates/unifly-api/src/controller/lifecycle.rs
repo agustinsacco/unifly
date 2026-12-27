@@ -25,6 +25,32 @@ use super::{COMMAND_CHANNEL_SIZE, ConnectionState, Controller, refresh};
 /// How often coalesced `device:sync` frames are applied to the store.
 const DEVICE_SYNC_FLUSH_INTERVAL: Duration = Duration::from_secs(1);
 
+/// A session client that authenticates with an API key instead of a cookie.
+fn api_key_session(
+    base_url: url::Url,
+    api_key: &secrecy::SecretString,
+    site: String,
+    platform: crate::ControllerPlatform,
+    transport: &crate::TransportConfig,
+) -> Result<SessionClient, CoreError> {
+    let mut key_value = HeaderValue::from_str(api_key.expose_secret()).map_err(|e| {
+        CoreError::from(crate::error::Error::Authentication {
+            message: format!("invalid API key header value: {e}"),
+        })
+    })?;
+    key_value.set_sensitive(true);
+    let mut headers = HeaderMap::new();
+    headers.insert("X-API-KEY", key_value);
+    Ok(SessionClient::with_client(
+        transport.build_client_with_headers(headers)?,
+        base_url,
+        site,
+        platform,
+        crate::session::client::SessionAuth::ApiKey,
+    )
+    .with_request_timeout(transport.timeout))
+}
+
 impl Controller {
     // ── Connection lifecycle ─────────────────────────────────────
 
@@ -172,24 +198,13 @@ impl Controller {
                 // gives us access to /rest/user (DHCP reservations),
                 // /stat/sta (client stats), and health data. Some
                 // legacy routes such as /stat/event vary by controller.
-                let mut headers = HeaderMap::new();
-                let mut key_value =
-                    HeaderValue::from_str(api_key.expose_secret()).map_err(|e| {
-                        CoreError::from(crate::error::Error::Authentication {
-                            message: format!("invalid API key header value: {e}"),
-                        })
-                    })?;
-                key_value.set_sensitive(true);
-                headers.insert("X-API-KEY", key_value);
-                let legacy_http = transport.build_client_with_headers(headers)?;
-                let session = SessionClient::with_client(
-                    legacy_http,
+                let session = api_key_session(
                     config.url.clone(),
+                    api_key,
                     resolved.slug,
                     platform,
-                    crate::session::client::SessionAuth::ApiKey,
-                )
-                .with_request_timeout(transport.timeout);
+                    &transport,
+                )?;
                 *self.inner.session_client.lock().await = Some(Arc::new(session));
             }
             AuthCredentials::Credentials { username, password } => {
@@ -319,9 +334,19 @@ impl Controller {
                 *self.inner.integration_client.lock().await = Some(Arc::new(integration));
                 *self.inner.site_id.lock().await = Some(resolved.id);
 
-                let msg =
-                    "Cloud connector mode active: events watch, Wi-Fi observability, admin/session features, and live WebSocket data are unavailable"
-                        .to_string();
+                // The connector proxies the Session API as well, except for
+                // its WebSocket.
+                let session = api_key_session(
+                    connector_base.parse().map_err(crate::error::Error::from)?,
+                    api_key,
+                    resolved.slug,
+                    crate::ControllerPlatform::Cloud,
+                    &transport,
+                )?;
+                *self.inner.session_client.lock().await = Some(Arc::new(session));
+
+                let msg = "Cloud connector mode active: live WebSocket events are unavailable"
+                    .to_string();
                 self.inner.warnings.lock().await.push(msg);
             }
         }

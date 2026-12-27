@@ -72,7 +72,7 @@ unifly -p cloud cloud sdwan status <ID>
 
 ## Connector-Routed Commands
 
-With `auth_mode = "cloud"`, regular Integration commands use the console identified by `host_id`.
+With `auth_mode = "cloud"`, regular commands use the console identified by `host_id`.
 
 ```bash
 unifly -p cloud networks list
@@ -96,20 +96,26 @@ The `cloud switch` command changes the saved site in the selected profile. Use a
 unifly -p cloud cloud switch "Branch Office"
 ```
 
-## What Stays Session-Only
+## Every Console at Once
 
-unifly sends only Integration API requests through the connector. Use a direct profile for these features.
+Add `--all-sites` to a read to run it on every console the key can reach. Each answer names its console. JSON and YAML output is one document with an entry per console.
 
-- `events list` / `events watch` and the TUI's live event stream
-- `stats` (historical reports), alarms, and DPI status/control
-- Wi-Fi observability: `wifi neighbors`, `wifi channels`, `clients roams`, and `clients wifi`
-- DHCP reservations, guest authorization by client, and forgetting a client
-- Device firmware upgrades, provisioning, and speed tests (`restart`, `adopt`, `remove`, and `port-cycle` go through the connector)
-- Flashing a device's LED, and blocking or kicking a client: unifly tries them through the connector, but Network 11 documents neither there
-- Switch port configuration, firewall groups, NAT, site settings, and the Session-backed VPN surface
-- Admin management and backups
+```bash
+unifly -p cloud --all-sites devices list
+unifly -p cloud --all-sites protect cameras list -o json
+```
 
-For those, use a direct profile (`integration`, `session`, or `hybrid`) when you're on a network that can reach the controller. Profiles switch per-command with `-p`, so a cloud profile and a direct profile for the same console coexist cleanly.
+If one console fails, the others still answer and the command exits with an error. Commands that change something are refused: pick one console with `--profile` or `--host-id`. Tell consoles apart by console ID, because two consoles can report the same site ID.
+
+## What Needs a Direct Connection
+
+The connector also proxies the Session API when the key's grant covers the console's private API. `unifly cloud whoami` shows the grant. Statistics, events, NAT, switch ports, site settings, and VPN commands then work like they do on the local network.
+
+The live event WebSocket is not proxied, so `events watch` needs a direct `session` or `hybrid` profile.
+
+## Request Limit
+
+Site Manager allows each console 100 requests a minute. Commands that load the full inventory send about 20. When a console reaches the limit, unifly prints a warning, waits, and continues the read. It never sends a write again: run that command again yourself.
 
 ## Next Steps
 

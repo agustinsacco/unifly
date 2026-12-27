@@ -129,6 +129,12 @@ fn decode_raw_json(body: &[u8]) -> Result<serde_json::Value, Error> {
     serde_json::from_slice(body).map_err(|error| Error::undecodable(&error, body))
 }
 
+fn rate_limited(headers: &reqwest::header::HeaderMap) -> Error {
+    Error::RateLimited {
+        retry_after_secs: crate::transport::retry_after_secs(headers).unwrap_or(5),
+    }
+}
+
 impl SessionClient {
     /// Create a new session client from a `TransportConfig`.
     ///
@@ -612,6 +618,19 @@ impl SessionClient {
 
     // ── Request helpers ──────────────────────────────────────────────
 
+    /// Send a read, waiting out the cloud connector's rate limit.
+    async fn send_read(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, Error> {
+        let sent = if self.platform == ControllerPlatform::Cloud {
+            crate::transport::send_patiently(request).await
+        } else {
+            request.send().await
+        };
+        sent.map_err(|e| self.transport_error(e))
+    }
+
     /// Send a GET request and unwrap the session envelope.
     pub(crate) async fn get<T: DeserializeOwned>(&self, url: Url) -> Result<Vec<T>, Error> {
         self.with_reauth(|| self.get_once(url.clone())).await
@@ -621,12 +640,7 @@ impl SessionClient {
     async fn get_once<T: DeserializeOwned>(&self, url: Url) -> Result<Vec<T>, Error> {
         debug!("GET {}", url);
 
-        let resp = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| self.transport_error(e))?;
+        let resp = self.send_read(self.http.get(url)).await?;
 
         self.parse_envelope(resp).await
     }
@@ -643,12 +657,7 @@ impl SessionClient {
     async fn get_raw_once(&self, url: Url) -> Result<serde_json::Value, Error> {
         debug!("GET (raw) {}", url);
 
-        let resp = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| self.transport_error(e))?;
+        let resp = self.send_read(self.http.get(url)).await?;
         let body = self.checked_raw_body(resp).await?;
         decode_raw_json(&body)
     }
@@ -845,6 +854,9 @@ impl SessionClient {
         if status == reqwest::StatusCode::UNAUTHORIZED {
             return Err(self.unauthorized_error());
         }
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(rate_limited(resp.headers()));
+        }
         if !status.is_success() {
             let body = resp.bytes().await.unwrap_or_default();
             return Err(Error::SessionApi {
@@ -913,6 +925,9 @@ impl SessionClient {
 
         if status == reqwest::StatusCode::UNAUTHORIZED {
             return Err(self.unauthorized_error());
+        }
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(rate_limited(resp.headers()));
         }
 
         if status == reqwest::StatusCode::FORBIDDEN {
