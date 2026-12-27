@@ -4,7 +4,7 @@ use crate::cli::output;
 use crate::config::resolve;
 
 use super::cloud_setup;
-use super::interactive::{run_init, store_profile_secrets};
+use super::interactive::{run_init, store_piped_secrets, store_profile_secrets};
 use super::support::{
     empty_profile, format_config_redacted, redact_secrets, resolve_set_target, save_config,
 };
@@ -170,6 +170,7 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
         ConfigCommand::SetPassword {
             profile,
             profile_flag,
+            stdin,
         } => {
             let cfg = crate::config::load_config()?;
             let profile_name = profile
@@ -181,7 +182,20 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                 .get(&profile_name)
                 .ok_or_else(|| resolve::missing_profile(&cfg, &profile_name))?;
 
-            store_profile_secrets(&profile_name, &prof.auth_mode)
+            if stdin {
+                store_piped_secrets(&profile_name, &prof.auth_mode)?;
+            } else {
+                store_profile_secrets(&profile_name, &prof.auth_mode)?;
+            }
+            if let Some(file) = &prof.api_key_file
+                && !matches!(prof.auth_mode.as_str(), "session" | "legacy")
+            {
+                eprintln!(
+                    "note: this profile reads its API key from {}, not from the keyring",
+                    file.display()
+                );
+            }
+            Ok(())
         }
     }
 }

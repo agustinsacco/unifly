@@ -421,6 +421,15 @@ async fn a_piped_key_without_a_keyring_fails_without_a_trace() {
         assert!(stderr(&output).contains(problem), "{}", stderr(&output));
         assert_eq!(lab.config(), None);
     }
+    lab.write_config("[profiles.lab]\nauth_mode = 'cloud'\n");
+    let mut command = unifly_cmd_in(lab.home.path());
+    no_keyring(&mut command, lab.home.path());
+    command
+        .args(["config", "set-password", "lab", "--stdin"])
+        .write_stdin(KEY);
+    let output = lab.check(&mut command);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("keyring"), "{}", stderr(&output));
 }
 
 /// Every command that reads a profile finds its key in the file, a flag or

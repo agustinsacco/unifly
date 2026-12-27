@@ -840,15 +840,72 @@ pub(super) fn store_profile_secrets(profile_name: &str, auth_mode: &str) -> Resu
     Ok(())
 }
 
+/// [`store_profile_secrets`] with the secrets piped in, one per line.
+pub(super) fn store_piped_secrets(profile_name: &str, auth_mode: &str) -> Result<(), CliError> {
+    use std::io::Read;
+
+    let invalid = |reason: &str| CliError::Validation {
+        field: "stdin".into(),
+        reason: reason.into(),
+    };
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Err(invalid(
+            "pipe the secret in; it is not read from a terminal, which would show it",
+        ));
+    }
+    let mut piped = String::new();
+    stdin
+        .lock()
+        .take(crate::config::key_file::MAX_KEY_BYTES)
+        .read_to_string(&mut piped)
+        .map_err(|_| invalid("standard input is not text"))?;
+    piped_secrets(&piped, profile_name, auth_mode)
+        .ok_or_else(|| {
+            invalid(if auth_mode == "hybrid" {
+                "a hybrid profile takes two lines: the API key, then the password"
+            } else {
+                "expected one line that holds the secret"
+            })
+        })?
+        .commit(&crate::config::OsKeyring, || Ok(()))?;
+    eprintln!("✓ Secret(s) stored in system keyring for profile '{profile_name}'");
+    Ok(())
+}
+
+/// The keyring entries for `piped`, or none when its lines are not exactly
+/// the secrets that `auth_mode` uses.
+fn piped_secrets(piped: &str, profile_name: &str, auth_mode: &str) -> Option<PendingSecrets> {
+    let api_key = (crate::config::api_key_keyring_key(profile_name), "API key");
+    let password = (
+        crate::config::password_keyring_key(profile_name),
+        "Password",
+    );
+    let entries = match auth_mode {
+        "hybrid" => vec![api_key, password],
+        "integration" | "cloud" => vec![api_key],
+        _ => vec![password],
+    };
+    let lines: Vec<&str> = piped.lines().collect();
+    if lines.len() != entries.len() || lines.iter().any(|line| line.trim().is_empty()) {
+        return None;
+    }
+    let mut secrets = PendingSecrets::default();
+    for ((key, label), secret) in entries.into_iter().zip(lines) {
+        secrets.add(key, label, SecretString::from(secret));
+    }
+    Some(secrets)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
 
     use super::{
         add_profile, cloud_setup_url, finish_wizard, likely_self_signed,
-        next_available_profile_name, slugify_profile_name,
+        next_available_profile_name, piped_secrets, slugify_profile_name,
     };
-    use crate::cli::commands::config_cmd::pending_secrets::PendingSecrets;
+    use crate::cli::commands::config_cmd::pending_secrets::{PendingSecrets, tests::MemoryStore};
     use crate::config::{Config, Profile, SecretStore, SecretStoreError};
 
     /// A keyring for saves that hold no secrets.
@@ -919,6 +976,42 @@ mod tests {
             ca_cert: None,
             insecure: None,
             timeout: None,
+        }
+    }
+
+    #[test]
+    fn piped_secrets_take_one_line_for_each_secret_the_mode_uses() {
+        for (mode, piped, stored) in [
+            ("cloud", "key\n", vec![("lab/api-key", "key")]),
+            ("integration", "key", vec![("lab/api-key", "key")]),
+            (
+                "session",
+                "pass word\r\n",
+                vec![("lab/password", "pass word")],
+            ),
+            (
+                "hybrid",
+                "key\npass\n",
+                vec![("lab/api-key", "key"), ("lab/password", "pass")],
+            ),
+        ] {
+            let store = MemoryStore::default();
+            piped_secrets(piped, "lab", mode)
+                .expect("the lines fit the mode")
+                .commit(&store, || Ok(()))
+                .expect("stored");
+            for (key, secret) in stored {
+                assert_eq!(store.secret(key).as_deref(), Some(secret), "{mode}");
+            }
+        }
+        for (mode, piped) in [
+            ("cloud", ""),
+            ("cloud", "\n"),
+            ("cloud", "key\nother\n"),
+            ("hybrid", "key\n"),
+            ("hybrid", "key\n\n"),
+        ] {
+            assert!(piped_secrets(piped, "lab", mode).is_none(), "{mode}");
         }
     }
 

@@ -57,6 +57,11 @@ pub enum ConfigCommand {
         /// Profile name
         #[arg(long = "profile", value_name = "PROFILE")]
         profile_flag: Option<String>,
+
+        /// Read the secret from standard input instead of asking for it. A
+        /// hybrid profile takes two lines: the API key, then the password
+        #[arg(long)]
+        stdin: bool,
     },
 }
 
