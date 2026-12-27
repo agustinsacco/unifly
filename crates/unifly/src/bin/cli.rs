@@ -339,11 +339,16 @@ fn explain_credentials(err: CliError, global: &GlobalOpts) -> CliError {
                 return err;
             };
             let name = resolve::active_profile_name(global, &cfg);
-            if cfg.profiles.contains_key(&name) {
-                err.with_credential_source(CredentialSource::Profile(&name))
-            } else {
-                err
-            }
+            let Some(profile) = cfg.profiles.get(&name) else {
+                return err;
+            };
+            let source = match &profile.api_key_file {
+                Some(file) if matches!(profile.auth_mode.as_str(), "integration" | "cloud") => {
+                    CredentialSource::KeyFile(file)
+                }
+                _ => CredentialSource::Profile(&name),
+            };
+            err.with_credential_source(source)
         }
         CliError::NoCredentials {
             profile: Some(name),

@@ -351,6 +351,10 @@ impl CliError {
                 "To replace this profile's stored secret: unifly config set-password {}",
                 shell_quote(name)
             ),
+            CredentialSource::KeyFile(path) => format!(
+                "The key came from {}: put a valid key in that file.",
+                path.display()
+            ),
             CredentialSource::Unknown => {
                 "To keep credentials in a profile: unifly config init".to_owned()
             }
@@ -416,7 +420,7 @@ impl CliError {
             (Some("integration" | "cloud"), _) => format!(
                 "Store this profile's API key: {store}\n\
                  Or pass --api-key, set UNIFI_API_KEY, or set the profile's api_key_env \
-                 to a variable that holds the key."
+                 to a variable or its api_key_file to a private file that holds the key."
             ),
             (Some("session" | "legacy"), false) => {
                 format!("{set_username}\nThen store the password: {store} (or set UNIFI_PASSWORD)")
@@ -452,6 +456,8 @@ pub enum CredentialSource<'a> {
     ApiKeyFlag,
     /// The named profile's configured or stored secrets.
     Profile(&'a str),
+    /// The file a profile's `api_key_file` names.
+    KeyFile(&'a std::path::Path),
     /// Not known where the error was raised.
     Unknown,
 }

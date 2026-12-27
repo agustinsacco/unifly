@@ -217,6 +217,9 @@ fn setup_hint(error: &CliError, auth_mode: Option<&str>) -> &'static str {
         CliError::Validation { field, .. } if field == "host_id" => {
             "Run unifly cloud hosts and select one console with --host-id."
         }
+        CliError::Validation { field, .. } if field == "api_key_file" => {
+            "The API key file cannot be used. It must hold one key, belong to you and have mode 600."
+        }
         CliError::InvalidConfig { .. } => "Use the full controller URL, including https://.",
         CliError::Validation { field, .. } if field == "controller" => {
             "Use the full controller URL, including https://."

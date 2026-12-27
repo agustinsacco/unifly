@@ -54,6 +54,9 @@ pub(super) fn format_config_redacted(cfg: &Config) -> String {
         if let Some(ref env) = profile.api_key_env {
             let _ = writeln!(out, "api_key_env = \"{env}\"");
         }
+        if let Some(ref file) = profile.api_key_file {
+            let _ = writeln!(out, "api_key_file = \"{}\"", file.display());
+        }
         if let Some(ref host_id) = profile.host_id {
             let _ = writeln!(out, "host_id = \"{host_id}\"");
         }
@@ -102,6 +105,7 @@ pub(super) fn empty_profile() -> Profile {
         auth_mode: "integration".into(),
         api_key: None,
         api_key_env: None,
+        api_key_file: None,
         host_id: None,
         host_id_env: None,
         username: None,
@@ -156,6 +160,7 @@ mod tests {
             auth_mode: "hybrid".into(),
             api_key: Some("super-secret-api-key".into()),
             api_key_env: Some("UNIFI_API_KEY".into()),
+            api_key_file: Some(PathBuf::from("~/unifi.key")),
             host_id: Some("host-123".into()),
             host_id_env: Some("UNIFI_HOST_ID".into()),
             username: Some("bliss".into()),
@@ -222,6 +227,7 @@ mod tests {
         );
         assert_eq!(home.username.as_deref(), Some("bliss"));
         assert_eq!(home.api_key_env.as_deref(), Some("UNIFI_API_KEY"));
+        assert_eq!(home.api_key_file, Some(PathBuf::from("~/unifi.key")));
         let work = &cfg.profiles["work"];
         assert_eq!(work.controller, "https://****@192.168.1.1");
         assert_eq!(work.api_key, None);
@@ -245,6 +251,7 @@ mod tests {
         assert!(rendered.contains("api_key = \"****\""));
         assert!(rendered.contains("password = \"****\""));
         assert!(rendered.contains("api_key_env = \"UNIFI_API_KEY\""));
+        assert!(rendered.contains("api_key_file = \"~/unifi.key\""));
         assert!(rendered.contains("host_id = \"host-123\""));
         assert!(rendered.contains("host_id_env = \"UNIFI_HOST_ID\""));
         assert!(rendered.contains("username = \"bliss\""));

@@ -155,6 +155,7 @@ pub fn connection_profile(
         auth_mode: if cloud { "cloud" } else { "integration" }.into(),
         api_key: Some(api_key),
         api_key_env: None,
+        api_key_file: None,
         host_id: global.host_id.clone(),
         host_id_env: None,
         username: None,
@@ -248,6 +249,7 @@ impl ConnectionOverrides {
         if let Some(key) = &self.api_key {
             effective.api_key = Some(key.clone());
             effective.api_key_env = None;
+            effective.api_key_file = None;
         }
         if let Some(host_id) = &self.host_id {
             effective.host_id = Some(host_id.clone());
@@ -330,6 +332,7 @@ mod tests {
             auth_mode: "cloud".into(),
             api_key: Some("profile-api-key".into()),
             api_key_env: None,
+            api_key_file: None,
             host_id: Some("host-from-profile".into()),
             host_id_env: None,
             username: None,

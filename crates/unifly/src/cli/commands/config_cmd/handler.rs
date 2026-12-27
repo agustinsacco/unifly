@@ -58,6 +58,7 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                 }
                 "api_key" | "api-key" => profile.api_key = Some(value),
                 "api_key_env" | "api-key-env" => profile.api_key_env = Some(value),
+                "api_key_file" | "api-key-file" => profile.api_key_file = Some(value.into()),
                 "host_id" | "host-id" => profile.host_id = Some(value),
                 "host_id_env" | "host-id-env" => profile.host_id_env = Some(value),
                 "username" => profile.username = Some(value),
@@ -79,8 +80,8 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                         field: other.into(),
                         reason: format!(
                             "unknown config key '{other}'. Valid keys: controller, site, \
-                             auth_mode, api_key, api_key_env, host_id, host_id_env, username, \
-                             insecure, timeout, ca_cert"
+                             auth_mode, api_key, api_key_env, api_key_file, host_id, host_id_env, \
+                             username, insecure, timeout, ca_cert"
                         ),
                     });
                 }

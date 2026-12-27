@@ -1080,7 +1080,7 @@ fn a_redacting_session_sees_no_values() {
 fn an_untouched_form_is_clean_and_saves_the_profile_as_it_was() {
     let toml = "[profiles.home]\ncontroller = \"https://10.0.0.1\"\nauth_mode = \"integration\"\n\
          api_key = \"config-key\"\napi_key_env = \"UNIFLY_TEST_UNSET_KEY\"\n\
-         host_id = \"console-1\"\nhost_id_env = \"UNIFLY_TEST_UNSET_HOST\"\n\
+         api_key_file = \"~/unifi.key\"\nhost_id = \"console-1\"\nhost_id_env = \"UNIFLY_TEST_UNSET_HOST\"\n\
          username = \"admin\"\npassword = \"config-password\"\n";
     let (mut screen, dir) = screen_for(toml, "home");
     let before = crate::config::load_config_from(&dir.path().join("config.toml"))

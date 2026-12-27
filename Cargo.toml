@@ -92,8 +92,8 @@ sha2 = "0.11"
 # ── Filesystem ──
 directories = "6"
 
-# ── Process control (Unix process groups for totp_command) ──
-rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
+# ── Unix process groups (totp_command) and key file checks (api_key_file) ──
+rustix = { version = "1.1", default-features = false, features = ["std", "fs", "process"] }
 
 # ── Utilities ──
 uuid = { version = "1", features = ["serde", "v4"] }
