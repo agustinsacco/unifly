@@ -1790,7 +1790,8 @@ same running notes. Each of those releases has its own notes on the
 - Config file permissions restricted to owner (0600) on Unix
 - Credential storage via OS keyring with plaintext fallback only when keyring is unavailable
 
-[Unreleased]: https://github.com/hyperb1iss/unifly/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/agustinsacco/unifly/compare/v0.19.0-fork.1...HEAD
+[0.19.0-fork.1]: https://github.com/agustinsacco/unifly/compare/v0.18.0...v0.19.0-fork.1
 [0.18.0]: https://github.com/hyperb1iss/unifly/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/hyperb1iss/unifly/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/hyperb1iss/unifly/compare/v0.15.0...v0.16.0
