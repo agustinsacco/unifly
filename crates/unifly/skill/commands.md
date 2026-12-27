@@ -52,7 +52,7 @@ Transport decides which profiles can run a device command:
 - `adopt` and `restart` use the Integration API when the profile has it,
   otherwise Session. A failure is not retried on the other path.
 - `locate` uses Session when the profile has it. The Integration API documents no
-  locate action, so expect a cloud profile to be refused.
+  locate action.
 - `remove` and `port-cycle` need the Integration API.
 - `upgrade`, `provision`, `speedtest`, `ports`, `ports-export`, and `port-set`
   need Session HTTP.

@@ -162,6 +162,7 @@ async fn a_raw_path_cannot_climb_out_to_another_application() {
     for escape in [
         "../../network/api/self",
         "v1/../../../network/integration/v1/sites",
+        "v1/..%2f..%2f..%2fnetwork/api/self",
         "%2e%2e/%2e%2e/network/api/self",
     ] {
         let error = cloud(&server)

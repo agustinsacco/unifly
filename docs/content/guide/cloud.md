@@ -105,7 +105,7 @@ unifly -p cloud --all-sites devices list
 unifly -p cloud --all-sites protect cameras list -o json
 ```
 
-If one console fails, the others still answer and the command exits with an error. Commands that change something are refused: pick one console with `--profile` or `--host-id`. Tell consoles apart by console ID, because two consoles can report the same site ID.
+If one console fails, the others still answer and the command exits with an error. Commands that change something are refused: pick one console with `--profile`. Tell consoles apart by console ID, because two consoles can report the same site ID.
 
 ## What Needs a Direct Connection
 
@@ -115,7 +115,7 @@ The live event WebSocket is not proxied, so `events watch` needs a direct `sessi
 
 ## Request Limit
 
-Site Manager allows each console 100 requests a minute. Commands that load the full inventory send about 20. When a console reaches the limit, unifly prints a warning, waits, and continues the read. It never sends a write again: run that command again yourself.
+Site Manager allows each console 100 requests a minute. Commands that load the full inventory send about 20, plus one for each network and device. When a console reaches the limit, unifly prints a warning, waits up to a minute, and continues the read. File downloads do not wait. It never sends a write again: run that command again yourself.
 
 ## Next Steps
 

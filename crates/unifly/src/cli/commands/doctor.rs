@@ -126,7 +126,11 @@ impl Report {
                 .map(|_| "Site health is readable.")
                 .map_err(|e| connection_hint(&e))
         } else {
-            Err("Session login failed. Check your username, password and MFA settings.")
+            Err(if is_cloud {
+                "The key has no access to the private API. Check its grant with unifly cloud whoami."
+            } else {
+                "Session login failed. Check your username, password and MFA settings."
+            })
         };
         self.capabilities.session_http = Some(health.is_ok());
         self.check("Session HTTP", health);

@@ -164,8 +164,75 @@ async fn a_key_without_session_access_still_lists_networks() {
         .mount(&server)
         .await;
     let home = tempfile::tempdir().expect("home");
-    cloud_cmd(&server, &home)
+    let output = cloud_cmd(&server, &home)
         .args(["--host-id", "cottage", "networks", "list"])
-        .assert()
-        .success();
+        .output()
+        .expect("unifly runs");
+    assert!(output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("private API"), "{stderr}");
+    let refused = server
+        .received_requests()
+        .await
+        .expect("requests")
+        .iter()
+        .filter(|request| request.url.path().contains("/api/"))
+        .count();
+    assert_eq!(refused, 1, "only the probe asks");
+}
+
+/// The console asked for must not quietly become the profile's own.
+#[tokio::test]
+async fn a_console_id_on_a_direct_profile_is_refused() {
+    let server = fleet().await;
+    let home = tempfile::tempdir().expect("home");
+    super::write_session_profile(home.path(), "lab", &server.uri());
+    let config = super::config_file(&home);
+    let direct = std::fs::read_to_string(&config)
+        .expect("config")
+        .replace("\"session\"", "\"integration\"")
+        + "\napi_key = \"local\"\n";
+    std::fs::write(&config, direct).expect("config");
+    let output = unifly_cmd_in(home.path())
+        .args([
+            "-p",
+            "lab",
+            "--host-id",
+            "cottage",
+            "-y",
+            "protect",
+            "arm",
+            "disable",
+        ])
+        .output()
+        .expect("unifly runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(stderr.contains("Site Manager key"), "{stderr}");
+    assert!(
+        server
+            .received_requests()
+            .await
+            .expect("requests")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_raw_path_stays_on_the_selected_console() {
+    let server = fleet().await;
+    let home = tempfile::tempdir().expect("home");
+    for escape in [
+        "../../../home/proxy/network/api/s/default/cmd/devmgr",
+        "integration/../../../../home/proxy/network/integration/v1/sites",
+        "api/..%2f..%2f..%2fhome/proxy/network/api/self",
+    ] {
+        cloud_cmd(&server, &home)
+            .args(["--host-id", "cottage", "api", escape, "-m", "post"])
+            .assert()
+            .failure();
+    }
+    for request in server.received_requests().await.expect("requests") {
+        assert_eq!(request.method, "GET", "{}", request.url);
+    }
 }

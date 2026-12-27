@@ -111,6 +111,18 @@ pub fn resolve_connection(
     usage: config::ConnectionUsage,
 ) -> Result<ControllerConfig, CliError> {
     let effective = normalized_profile(profile, global);
+    // Dropping the console ID would send the command, perhaps a write, to
+    // the profile's own console instead of the one that was asked for.
+    if global.host_id.is_some() && effective.auth_mode != "cloud" {
+        return Err(CliError::Validation {
+            field: "host_id".into(),
+            reason: format!(
+                "a console ID needs a Site Manager key, but profile '{}' connects directly. \
+                 Use a cloud profile, or pass --api-key with a Site Manager key",
+                profile_name.unwrap_or("default")
+            ),
+        });
+    }
     let mut resolved = config::controller::build(&effective, profile_name, defaults, usage)?;
     if let Some(token) = &global.totp {
         resolved.totp_token = Some(SecretString::from(token.clone()));

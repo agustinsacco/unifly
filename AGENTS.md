@@ -234,7 +234,7 @@ across controller variants.
 **Cloud mode covers both fleet and connector paths.** `unifly cloud ...`
 talks directly to the Site Manager fleet API at `api.ui.com/v1/`, while
 regular commands, Session ones included, tunnel through the cloud connector
-when `auth_mode = "cloud"` or `--host-id` is set. Only the event WebSocket still
+when `auth_mode = "cloud"`, or when `--host-id` comes with `--api-key`. Only the event WebSocket still
 requires direct controller access.
 
 **Protect has its own client.** `unifly protect` builds a `ProtectClient` and

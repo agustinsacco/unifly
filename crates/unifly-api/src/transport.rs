@@ -47,6 +47,26 @@ impl Default for TransportConfig {
     }
 }
 
+/// Resolve a caller-supplied `path` below `base`, which ends with a slash.
+/// Dot segments could otherwise climb out to another application or, behind
+/// the cloud connector, to another console. Encoded separators are refused
+/// because a proxy may decode them after this check.
+pub(crate) fn url_below(base: &str, path: &str) -> Result<url::Url, crate::error::Error> {
+    let refused = crate::error::Error::UnsupportedOperation("a path outside this API");
+    let route = path.split(['?', '#']).next().unwrap_or_default();
+    let route = route.to_ascii_lowercase();
+    if route.contains('\\') || route.contains("%2f") || route.contains("%5c") {
+        return Err(refused);
+    }
+    let root = url::Url::parse(base)?;
+    let url = url::Url::parse(&format!("{base}{path}"))?;
+    if url.path().starts_with(root.path()) {
+        Ok(url)
+    } else {
+        Err(refused)
+    }
+}
+
 /// How long a throttled read waits in total before it gives up. The cloud
 /// connector counts requests over a rolling minute, so this outlasts a burst.
 const THROTTLE_PATIENCE: Duration = Duration::from_secs(60);
@@ -55,15 +75,17 @@ const LONGEST_PAUSE: u64 = 10;
 
 /// Send a read through the cloud connector, which allows each console 100
 /// requests a minute. A throttled read waits as long as it is told to and
-/// goes again; anything else, a write above all, is sent exactly once.
+/// goes again; anything else, a write above all, is sent exactly once. A GET
+/// is a read; `reads` marks a POST that only carries a query.
 pub(crate) async fn send_patiently(
     request: reqwest::RequestBuilder,
+    reads: bool,
 ) -> reqwest::Result<reqwest::Response> {
     let (client, request) = request.build_split();
     let request = request?;
     let mut waited = Duration::ZERO;
     loop {
-        let again = (request.method() == reqwest::Method::GET)
+        let again = (reads || request.method() == reqwest::Method::GET)
             .then(|| request.try_clone())
             .flatten();
         let Some(attempt) = again else {

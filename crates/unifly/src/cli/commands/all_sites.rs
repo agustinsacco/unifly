@@ -79,7 +79,7 @@ where
             field: "all-sites".into(),
             reason: format!(
                 "`{path}` cannot run on every console. --all-sites is for reads; \
-                 pick one console with --profile or --host-id"
+                 pick one console with a profile (-p)"
             ),
         });
     }

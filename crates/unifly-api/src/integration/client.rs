@@ -212,7 +212,7 @@ impl IntegrationClient {
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, Error> {
         let sent = if self.platform == crate::ControllerPlatform::Cloud {
-            crate::transport::send_patiently(request).await
+            Box::pin(crate::transport::send_patiently(request, false)).await
         } else {
             request.send().await
         };

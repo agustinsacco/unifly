@@ -171,9 +171,9 @@ async fn run(cli: Cli, command_path: &str) -> Result<(), CliError> {
 
     let Cli { global, command } = cli;
     let result = if global.all_sites {
-        run_on_all_sites(&global, command_path).await
+        Box::pin(run_on_all_sites(&global, command_path)).await
     } else {
-        run_command(command, &global, command_path).await
+        Box::pin(run_command(command, &global, command_path)).await
     };
     result.map_err(|err| explain_credentials(err, &global))
 }
@@ -271,6 +271,10 @@ async fn run_on_controller(
         let mut controller_config = build_controller_config(global).await?;
         commands::util::require_http_url(controller_config.url.as_str())?;
         controller_config.websocket_enabled = command_uses_websocket(&cmd);
+        if !controller_config.websocket_enabled {
+            // One answer needs no polling, which would outlast a throttled read.
+            controller_config.polling_interval_secs = 0;
+        }
         Controller::new(controller_config)
     };
     let check = (check_updates && updates::enabled(global)).then(|| updates::background(false));

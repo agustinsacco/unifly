@@ -17,7 +17,7 @@ use super::types::{ProtectDevice, ProtectDeviceKind, SnapshotOptions};
 use crate::config::{AuthCredentials, ControllerConfig};
 use crate::controller::support::build_transport;
 use crate::error::{Error, body_preview};
-use crate::transport::{retry_after_secs, send_patiently};
+use crate::transport::{retry_after_secs, send_patiently, url_below};
 
 const PREFIX: &str = "/proxy/protect/integration/";
 
@@ -182,30 +182,13 @@ impl ProtectClient {
         self.send(Method::POST, path, None).await.map(drop)
     }
 
-    /// Resolve `path` below the base. Dot segments could otherwise climb out
-    /// to another application on the same console.
-    fn url(&self, path: &str) -> Result<Url, Error> {
-        let url = Url::parse(&format!(
-            "{}{}",
-            self.base_url,
-            path.trim_start_matches('/')
-        ))?;
-        if url.path().starts_with(self.base_url.path()) {
-            Ok(url)
-        } else {
-            Err(Error::UnsupportedOperation(
-                "a path outside the Protect Integration API",
-            ))
-        }
-    }
-
     async fn send(
         &self,
         method: Method,
         path: &str,
         body: Option<&Value>,
     ) -> Result<Vec<u8>, Error> {
-        let url = self.url(path)?;
+        let url = url_below(self.base_url.as_str(), path.trim_start_matches('/'))?;
         debug!("{method} {url}");
         let mut request = self.http.request(method, url);
         if let Some(body) = body {
@@ -213,7 +196,7 @@ impl ProtectClient {
         }
         let transport = |error| Error::from_transport(error, Some(self.timeout));
         let sent = if self.cloud_host_id.is_some() {
-            send_patiently(request).await
+            Box::pin(send_patiently(request, false)).await
         } else {
             request.send().await
         };

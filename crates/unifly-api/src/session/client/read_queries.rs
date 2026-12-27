@@ -28,7 +28,7 @@ impl SessionClient {
     ) -> Result<T, Error> {
         self.with_reauth(|| async {
             let builder = self.apply_csrf(self.http.post(url.clone()).json(body));
-            let response = builder.send().await.map_err(|e| self.transport_error(e))?;
+            let response = self.send_read(builder).await?;
             let bytes = self.checked_raw_body(response).await?;
             let value = super::decode_raw_json(&bytes)?;
             check_error_envelope(&value)?;

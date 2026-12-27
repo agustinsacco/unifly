@@ -616,6 +616,22 @@ impl SessionClient {
         Url::parse(&full).expect("invalid v2 site URL")
     }
 
+    /// Build the URL of a raw request, kept below this site's application.
+    fn raw_url(&self, path: &str) -> Result<Url, Error> {
+        let base = self.base_url.as_str().trim_end_matches('/');
+        let prefix = self.platform.session_prefix().unwrap_or("");
+        crate::transport::url_below(&format!("{base}{prefix}/"), path)
+    }
+
+    /// Whether the controller refuses this key the Session API altogether, as
+    /// the cloud connector does for a key without the private API grant.
+    pub(crate) async fn is_forbidden(&self) -> bool {
+        let probe = self.http.get(self.site_url("self"));
+        self.send_read(probe)
+            .await
+            .is_ok_and(|answer| answer.status() == reqwest::StatusCode::FORBIDDEN)
+    }
+
     // ── Request helpers ──────────────────────────────────────────────
 
     /// Send a read, waiting out the cloud connector's rate limit.
@@ -624,7 +640,7 @@ impl SessionClient {
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, Error> {
         let sent = if self.platform == ControllerPlatform::Cloud {
-            crate::transport::send_patiently(request).await
+            Box::pin(crate::transport::send_patiently(request, true)).await
         } else {
             request.send().await
         };
@@ -732,10 +748,7 @@ impl SessionClient {
     ///
     /// The `path` is appended directly after `{base}{prefix}/`.
     pub async fn raw_get(&self, path: &str) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         self.get_raw(url).await
     }
 
@@ -755,10 +768,7 @@ impl SessionClient {
         path: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("POST (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.post(url).json(body));
@@ -783,10 +793,7 @@ impl SessionClient {
         path: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("PUT (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.put(url).json(body));
@@ -811,10 +818,7 @@ impl SessionClient {
         path: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("PATCH (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.patch(url).json(body));
@@ -831,10 +835,7 @@ impl SessionClient {
 
     /// One raw DELETE attempt; [`Self::raw_delete`] re-authenticates without replaying.
     async fn raw_delete_once(&self, path: &str) -> Result<(), Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("DELETE (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.delete(url));

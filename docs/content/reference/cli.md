@@ -84,7 +84,7 @@ unifly devices tags                             # List device tags
 
 `<DEVICE>` is the device name (case-insensitive), ID, IP, or MAC in any common spelling (`aa:bb:cc:dd:ee:ff`, `AA-BB-CC-DD-EE-FF`, `aabb.ccdd.eeff`). A name two devices share is an error that lists both; pass an ID then. `adopt` takes the MAC, since a pending device is not in the adopted inventory yet.
 
-All profiles support `list`, `get`, `adopt`, and `restart`. The Integration API handles `port-cycle` and `remove`. The Session API handles `locate`, `upgrade`, `provision`, and `speedtest`, and adds details such as client counts and uplink MACs. On a cloud profile unifly still tries `locate`, but Network 11 documents no such action there, so expect it to be refused.
+All profiles support `list`, `get`, `adopt`, and `restart`. The Integration API handles `port-cycle` and `remove`. The Session API handles `locate`, `upgrade`, `provision`, and `speedtest`, and adds details such as client counts and uplink MACs. A cloud profile reaches the Session API when its key has the private API grant.
 
 ### Switch Ports (config-as-code)
 

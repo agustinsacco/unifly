@@ -282,9 +282,8 @@ unifly tui --demo-fleet      # Explore a synthetic studio network, no controller
 `--demo-fleet` (or `UNIFI_DEMO_FLEET=1`) runs the CLI and TUI against Neon Harbor Studios, an offline simulated network with 13 devices, about 140 clients, six VLANs, and live traffic, events, and a few problems to find. It never reads your config or keyring, which makes it a safe sandbox for trying the TUI or pointing an agent at unifly.
 
 Cloud profiles can launch the TUI for a single connector-backed console. Fleet
-aggregation, Site Manager host switching, and the screens that need a
-controller session (Events, Stats, WiFi observability, VPN, NAT) are still outside
-the TUI surface there, and each of those screens says so.
+aggregation and Site Manager host switching are still outside the TUI surface
+there, and events arrive by polling.
 
 <p align="center">
   <img src="docs/images/tui-dashboard.png" alt="unifly TUI Dashboard: a WAN traffic chart, a Needs attention list led by an offline access point, gateway and health status, access points, networks, top clients, and recent events" width="900">

@@ -1,6 +1,5 @@
 use reqwest::Method;
 use serde_json::Value;
-use url::Url;
 
 use super::IntegrationClient;
 use crate::Error;
@@ -14,7 +13,7 @@ impl IntegrationClient {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, Error> {
-        let url = Url::parse(&format!("{}{path}", self.base_url))?;
+        let url = crate::transport::url_below(self.base_url.as_str(), path)?;
         let deleting = method == Method::DELETE;
         let mut request = self.http.request(method, url);
         if let Some(body) = body {

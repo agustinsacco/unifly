@@ -343,10 +343,13 @@ impl Controller {
                     crate::ControllerPlatform::Cloud,
                     &transport,
                 )?;
-                *self.inner.session_client.lock().await = Some(Arc::new(session));
-
-                let msg = "Cloud connector mode active: live WebSocket events are unavailable"
-                    .to_string();
+                let msg = if session.is_forbidden().await {
+                    "This Site Manager key has no access to the console's private API: statistics, events, NAT, switch ports, and site settings are unavailable"
+                } else {
+                    *self.inner.session_client.lock().await = Some(Arc::new(session));
+                    "Cloud connector mode active: live WebSocket events are unavailable"
+                }
+                .to_string();
                 self.inner.warnings.lock().await.push(msg);
             }
         }
