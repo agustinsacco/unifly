@@ -102,6 +102,10 @@ pub struct ControllerConfig {
     pub profile_name: Option<String>,
     /// Explicitly disable session caching (e.g. `--no-cache`).
     pub no_session_cache: bool,
+    /// Refuse every write with [`CoreError::ReadOnly`](crate::CoreError)
+    /// before anything is sent. This guards against mistakes; it is not a
+    /// security boundary, since the credentials keep their full access.
+    pub read_only: bool,
 }
 
 impl Default for ControllerConfig {
@@ -124,6 +128,7 @@ impl Default for ControllerConfig {
             totp_provider: None,
             profile_name: None,
             no_session_cache: false,
+            read_only: false,
         }
     }
 }

@@ -18,6 +18,7 @@ impl Controller {
     }
 
     pub async fn end_guest(&self, id: &EntityId) -> Result<GuestEndResult, CoreError> {
+        self.ensure_writable()?;
         let (client, site) = integration_site_context(self, "end_guest").await?;
         Ok(client.end_guest(&site, &require_uuid(id)?).await?)
     }
@@ -25,6 +26,7 @@ impl Controller {
     /// Drain the controller's 500-device batches until no guests match.
     /// The controller re-evaluates the filter for every batch.
     pub async fn end_guests(&self, filter: &str) -> Result<GuestEndResult, CoreError> {
+        self.ensure_writable()?;
         let (client, site) = integration_site_context(self, "end_guests").await?;
         let mut total = 0_u64;
         loop {
@@ -53,6 +55,7 @@ impl Controller {
     }
 
     pub async fn issue_guest_password(&self, id: &EntityId) -> Result<GuestPassword, CoreError> {
+        self.ensure_writable()?;
         let (client, site) = integration_site_context(self, "issue_guest_password").await?;
         Ok(client
             .issue_guest_password(&site, &require_uuid(id)?)
@@ -60,6 +63,7 @@ impl Controller {
     }
 
     pub async fn revoke_guest_password(&self, id: &EntityId) -> Result<(), CoreError> {
+        self.ensure_writable()?;
         let (client, site) = integration_site_context(self, "revoke_guest_password").await?;
         Ok(client
             .revoke_guest_password(&site, &require_uuid(id)?)

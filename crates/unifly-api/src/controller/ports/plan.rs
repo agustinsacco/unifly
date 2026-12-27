@@ -55,6 +55,7 @@ impl Controller {
         request: &ApplyPortsRequest,
         preview: Option<&[PortChange]>,
     ) -> Result<ApplyPortsSummary, CoreError> {
+        self.ensure_writable()?;
         let _write = self.inner.port_writes.acquire(mac).await;
         let session = self.inner.session_client.lock().await.clone();
         let session = require_session(session.as_ref())?;

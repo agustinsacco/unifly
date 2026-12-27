@@ -98,6 +98,11 @@ pub enum CoreError {
     #[error("Operation not supported: {operation} (requires {required})")]
     Unsupported { operation: String, required: String },
 
+    /// A write on a connection opened with
+    /// [`read_only`](crate::ControllerConfig::read_only). Nothing was sent.
+    #[error("Read-only mode is on for this connection, so the change was not sent")]
+    ReadOnly,
+
     #[error("Operation rejected by controller: {message}")]
     Rejected { message: String },
 
@@ -237,6 +242,7 @@ impl From<crate::error::Error> for CoreError {
             crate::error::Error::Deserialization { message, body: _ } => {
                 CoreError::Internal(format!("Deserialization error: {message}"))
             }
+            crate::error::Error::ReadOnly => CoreError::ReadOnly,
             crate::error::Error::UnsupportedOperation(op) => CoreError::Unsupported {
                 operation: op.to_string(),
                 required: "a newer controller firmware".into(),

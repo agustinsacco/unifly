@@ -45,6 +45,7 @@ fn base_config(
         totp_provider: None,
         profile_name: None,
         no_session_cache: true,
+        read_only: false,
     }
 }
 

@@ -159,14 +159,35 @@ impl Controller {
         &self.inner.store
     }
 
+    /// Refuse a write on a read-only connection. Every method that can change
+    /// the console calls this before it does anything else.
+    fn ensure_writable(&self) -> Result<(), CoreError> {
+        if self.inner.config.read_only {
+            return Err(CoreError::ReadOnly);
+        }
+        Ok(())
+    }
+
+    /// Whether the current connection has sent a request that may have
+    /// changed the console, whatever came back. Only an answer of `false`
+    /// means that a failed write is safe to send again.
+    pub async fn write_sent(&self) -> bool {
+        let session = self.inner.session_client.lock().await.clone();
+        let integration = self.inner.integration_client.lock().await.clone();
+        session.is_some_and(|client| client.write_sent())
+            || integration.is_some_and(|client| client.write_sent())
+    }
+
     // ── Command execution ────────────────────────────────────────
 
     /// Execute a command against the controller.
     ///
     /// Sends the command through the internal channel to the command
     /// processor task and awaits the result. Fails with
-    /// [`CoreError::ControllerDisconnected`] when no connection is up.
+    /// [`CoreError::ControllerDisconnected`] when no connection is up, and
+    /// with [`CoreError::ReadOnly`] when the configuration says so.
     pub async fn execute(&self, cmd: Command) -> Result<CommandResult, CoreError> {
+        self.ensure_writable()?;
         #[cfg(feature = "demo")]
         if let Some(demo) = self.demo_runtime() {
             return self.demo_execute(demo, cmd).await;

@@ -39,6 +39,9 @@ impl Controller {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, CoreError> {
+        if method != Method::GET {
+            self.ensure_writable()?;
+        }
         let path = path.trim_start_matches('/');
         if let Some(path) = path.strip_prefix("integration/") {
             let client = integration_client_context(self, "raw Integration API request").await?;

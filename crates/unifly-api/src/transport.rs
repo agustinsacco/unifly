@@ -135,6 +135,26 @@ fn stay_on_host() -> redirect::Policy {
     })
 }
 
+/// Whether a client has sent a request that may have changed something.
+///
+/// A failed connect does not count: the request never left. Everything else
+/// does, a timeout and a refusal included, and so does a query sent by POST,
+/// because the transport cannot tell it from a write.
+#[derive(Debug, Default)]
+pub(crate) struct WriteMark(std::sync::atomic::AtomicBool);
+
+impl WriteMark {
+    pub(crate) fn note(&self, sent: &reqwest::Result<reqwest::Response>) {
+        if !sent.as_ref().is_err_and(reqwest::Error::is_connect) {
+            self.0.store(true, std::sync::atomic::Ordering::Release);
+        }
+    }
+
+    pub(crate) fn is_set(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
 /// How long a throttled read waits in total before it gives up. The cloud
 /// connector counts requests over a rolling minute, so this outlasts a burst.
 /// A `Retry-After` that does not fit is reported instead of waited for.

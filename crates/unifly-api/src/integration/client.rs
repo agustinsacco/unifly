@@ -105,6 +105,7 @@ pub struct IntegrationClient {
     cloud_host_id: Option<String>,
     /// Request timeout `http` was built with, when this client built it.
     timeout: Option<Duration>,
+    writes: crate::transport::WriteMark,
 }
 
 impl IntegrationClient {
@@ -131,6 +132,7 @@ impl IntegrationClient {
             platform,
             cloud_host_id,
             timeout: Some(transport.timeout),
+            writes: crate::transport::WriteMark::default(),
         })
     }
 
@@ -148,6 +150,7 @@ impl IntegrationClient {
             platform,
             cloud_host_id,
             timeout: None,
+            writes: crate::transport::WriteMark::default(),
         })
     }
 
@@ -199,14 +202,26 @@ impl IntegrationClient {
             .expect("path should be valid relative URL")
     }
 
+    /// Whether this client has sent a request other than a GET.
+    pub(crate) fn write_sent(&self) -> bool {
+        self.writes.is_set()
+    }
+
     // ── HTTP verbs ───────────────────────────────────────────────────
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, Error> {
+        let (http, request) = request.build_split();
+        let request = request.map_err(|error| Error::from_transport(error, self.timeout))?;
+        let writes = request.method() != reqwest::Method::GET;
+        let request = reqwest::RequestBuilder::from_parts(http, request);
         let sent = if self.platform == crate::ControllerPlatform::Cloud {
             Box::pin(crate::transport::send_patiently(request, false)).await
         } else {
             request.send().await
         };
+        if writes {
+            self.writes.note(&sent);
+        }
         sent.map_err(|error| Error::from_transport(error, self.timeout))
     }
 
