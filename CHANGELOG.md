@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Reads through the cloud connector wait when a console's limit of 100 requests
   a minute is reached, instead of failing. Writes are never sent again.
 
+### Security
+
+- An API key no longer follows a redirect to another server or console, and a
+  login follows one only on the same host. A redirect is reported as an error.
+
 ## [0.18.0] - 2026-12-23
 
 ### Added

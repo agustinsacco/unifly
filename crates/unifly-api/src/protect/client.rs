@@ -5,9 +5,7 @@
 
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::{Method, StatusCode};
-use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tracing::debug;
@@ -17,7 +15,9 @@ use super::types::{ProtectDevice, ProtectDeviceKind, SnapshotOptions};
 use crate::config::{AuthCredentials, ControllerConfig};
 use crate::controller::support::build_transport;
 use crate::error::{Error, body_preview};
-use crate::transport::{retry_after_secs, send_patiently, url_below};
+use crate::transport::{
+    api_key_headers, connector_url, retry_after_secs, send_patiently, url_below,
+};
 
 const PREFIX: &str = "/proxy/protect/integration/";
 
@@ -62,7 +62,7 @@ impl ProtectClient {
             }
             AuthCredentials::Cloud { api_key, host_id } => (
                 api_key,
-                format!("{root}/v1/connector/consoles/{host_id}{PREFIX}"),
+                format!("{}{PREFIX}", connector_url(config.url.as_str(), host_id)?),
                 Some(host_id.clone()),
             ),
             AuthCredentials::Credentials { .. } => {
@@ -73,7 +73,7 @@ impl ProtectClient {
             }
         };
         Ok(Self {
-            http: build_transport(config).build_client_with_headers(key_header(key)?)?,
+            http: build_transport(config).build_client_with_headers(api_key_headers(key)?)?,
             base_url: Url::parse(&base)?,
             cloud_host_id,
             timeout: config.timeout,
@@ -244,18 +244,6 @@ impl ProtectClient {
             code,
         }
     }
-}
-
-fn key_header(key: &SecretString) -> Result<HeaderMap, Error> {
-    let mut value =
-        HeaderValue::from_str(key.expose_secret()).map_err(|error| Error::Authentication {
-            message: format!("invalid API key header value: {error}"),
-        })?;
-    value.set_sensitive(true);
-    Ok(HeaderMap::from_iter([(
-        reqwest::header::HeaderName::from_static("x-api-key"),
-        value,
-    )]))
 }
 
 fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {

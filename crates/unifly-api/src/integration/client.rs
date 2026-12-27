@@ -6,8 +6,7 @@
 use std::future::Future;
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, HeaderValue};
-use secrecy::ExposeSecret;
+use crate::transport::api_key_headers;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::debug;
@@ -122,15 +121,7 @@ impl IntegrationClient {
         transport: &crate::TransportConfig,
         platform: crate::ControllerPlatform,
     ) -> Result<Self, Error> {
-        let mut headers = HeaderMap::new();
-        let mut key_value =
-            HeaderValue::from_str(api_key.expose_secret()).map_err(|e| Error::Authentication {
-                message: format!("invalid API key header value: {e}"),
-            })?;
-        key_value.set_sensitive(true);
-        headers.insert("X-API-KEY", key_value);
-
-        let http = transport.build_client_with_headers(headers)?;
+        let http = transport.build_client_with_headers(api_key_headers(api_key)?)?;
         let base_url = Self::normalize_base_url(base_url, platform)?;
         let cloud_host_id = Self::extract_cloud_host_id(&base_url, platform);
 

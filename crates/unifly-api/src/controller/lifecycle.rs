@@ -7,13 +7,11 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use reqwest::header::{HeaderMap, HeaderValue};
-use secrecy::ExposeSecret;
-
 use crate::config::AuthCredentials;
 use crate::core_error::CoreError;
 use crate::session::ReauthCredentials;
 use crate::session::totp::TotpSource;
+use crate::transport::{api_key_headers, connector_url};
 use crate::websocket::DeviceSync;
 use crate::websocket::{CookieProvider, ReconnectConfig, WebSocketHandle};
 use crate::{IntegrationClient, SessionClient};
@@ -33,16 +31,8 @@ fn api_key_session(
     platform: crate::ControllerPlatform,
     transport: &crate::TransportConfig,
 ) -> Result<SessionClient, CoreError> {
-    let mut key_value = HeaderValue::from_str(api_key.expose_secret()).map_err(|e| {
-        CoreError::from(crate::error::Error::Authentication {
-            message: format!("invalid API key header value: {e}"),
-        })
-    })?;
-    key_value.set_sensitive(true);
-    let mut headers = HeaderMap::new();
-    headers.insert("X-API-KEY", key_value);
     Ok(SessionClient::with_client(
-        transport.build_client_with_headers(headers)?,
+        transport.build_client_with_headers(api_key_headers(api_key)?)?,
         base_url,
         site,
         platform,
@@ -315,14 +305,10 @@ impl Controller {
                 }
             }
             AuthCredentials::Cloud { api_key, host_id } => {
-                let connector_base = format!(
-                    "{}/v1/connector/consoles/{}",
-                    config.url.as_str().trim_end_matches('/'),
-                    host_id,
-                );
+                let connector_base = connector_url(config.url.as_str(), host_id)?;
 
                 let integration = IntegrationClient::from_api_key(
-                    &connector_base,
+                    connector_base.as_str(),
                     api_key,
                     &transport,
                     crate::ControllerPlatform::Cloud,
@@ -337,7 +323,7 @@ impl Controller {
                 // The connector proxies the Session API as well, except for
                 // its WebSocket.
                 let session = api_key_session(
-                    connector_base.parse().map_err(crate::error::Error::from)?,
+                    connector_base,
                     api_key,
                     resolved.slug,
                     crate::ControllerPlatform::Cloud,

@@ -4,13 +4,16 @@
 //! while the Network application is down and spends no request on it.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use reqwest::Method;
 use serde_json::{Value, json};
 use tabled::Tabled;
-use unifly_api::{CoreError, ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions};
+use unifly_api::{
+    CoreError, MacAddress, ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions,
+};
 
-use super::util;
+use super::util::{self, lookup::Lookup};
 use crate::cli::args::{
     ApiMethod, GlobalOpts, ListArgs, ProtectApiArgs, ProtectArgs, ProtectArmCommand,
     ProtectCamerasCommand, ProtectCommand, ProtectDevicesArgs, ProtectDevicesCommand,
@@ -282,52 +285,58 @@ fn print_value(value: &Value, global: &GlobalOpts) -> Result<(), CliError> {
     Ok(())
 }
 
-/// Find a device by ID, MAC address, or name. An ID or MAC wins over a name,
-/// and a name two devices share is refused rather than guessed at.
+impl Lookup for ProtectDevice {
+    const KIND: &'static str = "Protect device";
+    const LIST: &'static str = "protect --help";
+
+    fn has_id(&self, needle: &str) -> bool {
+        self.id.eq_ignore_ascii_case(needle)
+    }
+
+    fn has_mac(&self, wanted: &MacAddress) -> bool {
+        let own = self.mac.as_deref().and_then(|mac| mac.parse().ok());
+        own.as_ref() == Some(wanted)
+    }
+
+    fn names(&self) -> Vec<&str> {
+        self.name.as_deref().into_iter().collect()
+    }
+
+    fn describe(&self) -> String {
+        format!("{} (id {})", self.display_name(), self.id)
+    }
+}
+
+/// Find a device the way every other command does. The kind of device is
+/// known only now, so the errors get its name here.
 async fn find(
     client: &ProtectClient,
     kind: ProtectDeviceKind,
     wanted: &str,
 ) -> Result<ProtectDevice, CliError> {
     let all = client.list(kind).await.map_err(api_error)?;
-    let list_command = format!("protect {} list", kind.collection());
-    let mac = |text: &str| text.replace([':', '-'], "").to_ascii_lowercase();
-    if let Some(found) = all.iter().find(|device| {
-        device.id == wanted
-            || device
-                .mac
-                .as_deref()
-                .is_some_and(|own| !own.is_empty() && mac(own) == mac(wanted))
-    }) {
-        return Ok(found.clone());
-    }
-    let mut named: Vec<_> = all
-        .into_iter()
-        .filter(|device| {
-            device
-                .name
-                .as_deref()
-                .is_some_and(|name| name.to_lowercase() == wanted.to_lowercase())
-        })
-        .collect();
-    match named.len() {
-        0 => Err(CliError::NotFound {
+    let all: Vec<_> = all.into_iter().map(Arc::new).collect();
+    let this_list = format!("protect {} list", kind.collection());
+    match util::lookup::resolve(&all, wanted) {
+        Ok(found) => Ok(ProtectDevice::clone(found)),
+        Err(CliError::NotFound { identifier, .. }) => Err(CliError::NotFound {
             resource_type: kind.label().into(),
-            identifier: wanted.into(),
-            list_command,
+            identifier,
+            list_command: this_list,
         }),
-        1 => Ok(named.remove(0)),
-        count => Err(CliError::Ambiguous {
-            resource_type: kind.label().into(),
-            identifier: wanted.into(),
+        Err(CliError::Ambiguous {
+            identifier,
             count,
-            candidates: named
-                .iter()
-                .map(|device| format!("  {}  {}", device.id, device.display_name()))
-                .collect::<Vec<_>>()
-                .join("\n"),
-            list_command,
+            candidates,
+            ..
+        }) => Err(CliError::Ambiguous {
+            resource_type: kind.label().into(),
+            identifier,
+            count,
+            candidates,
+            list_command: this_list,
         }),
+        Err(other) => Err(other),
     }
 }
 
@@ -370,10 +379,12 @@ fn save_snapshot(
         output::write_stdout_bytes(image)?;
         return Ok(());
     }
-    let file = out.unwrap_or_else(|| {
-        let taken = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%SZ");
-        PathBuf::from(format!("{}-{taken}.jpg", file_stem(camera.display_name())))
-    });
+    let taken = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%SZ");
+    let default_name = format!("{}-{taken}.jpg", file_stem(camera.display_name()));
+    let mut file = out.unwrap_or_else(|| PathBuf::from(&default_name));
+    if file.is_dir() {
+        file = file.join(&default_name);
+    }
     std::fs::write(&file, image).map_err(|error| {
         std::io::Error::new(
             error.kind(),

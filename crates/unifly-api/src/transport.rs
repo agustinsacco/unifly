@@ -8,6 +8,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::cookie::Jar;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::redirect;
+use secrecy::ExposeSecret;
 
 /// TLS verification mode (api-level mirror of core's TlsVerification).
 #[derive(Debug, Clone)]
@@ -67,6 +70,71 @@ pub(crate) fn url_below(base: &str, path: &str) -> Result<url::Url, crate::error
     }
 }
 
+/// Where the cloud connector serves the console `host_id`. The ID becomes one
+/// path segment, so nothing in it can select another route.
+pub fn connector_url(controller: &str, host_id: &str) -> Result<url::Url, crate::error::Error> {
+    if matches!(host_id.trim(), "" | "." | "..") {
+        return Err(crate::error::Error::UnsupportedOperation(
+            "a console without a valid ID",
+        ));
+    }
+    let mut url = url::Url::parse(controller)?;
+    url.path_segments_mut()
+        .map_err(|()| url::ParseError::RelativeUrlWithCannotBeABaseBase)?
+        .pop_if_empty()
+        .extend(["v1", "connector", "consoles", host_id]);
+    Ok(url)
+}
+
+/// The header that carries an API key, marked so that it is never logged.
+pub(crate) fn api_key_headers(
+    key: &secrecy::SecretString,
+) -> Result<HeaderMap, crate::error::Error> {
+    let mut value = HeaderValue::from_str(key.expose_secret()).map_err(|error| {
+        crate::error::Error::Authentication {
+            message: format!("invalid API key header value: {error}"),
+        }
+    })?;
+    value.set_sensitive(true);
+    Ok(HeaderMap::from_iter([(
+        HeaderName::from_static("x-api-key"),
+        value,
+    )]))
+}
+
+/// Follow no redirect. reqwest drops only `Authorization` and `Cookie` when a
+/// redirect changes host, so an API key would travel along, and a redirect on
+/// the same host can lead to another console.
+fn refuse_redirects() -> redirect::Policy {
+    redirect::Policy::custom(|attempt| {
+        let target = attempt.url().origin().ascii_serialization();
+        attempt.error(format!(
+            "refused a redirect to {target}; if that is the console's address, \
+             set it as the controller URL"
+        ))
+    })
+}
+
+/// Follow a redirect only on the same host, and never from HTTPS to HTTP, so
+/// a login is not handed to another server.
+fn stay_on_host() -> redirect::Policy {
+    redirect::Policy::custom(|attempt| {
+        let stays = attempt.previous().len() < 10
+            && attempt.previous().last().is_some_and(|from| {
+                let to = attempt.url();
+                from.origin() == to.origin()
+                    || (from.host() == to.host()
+                        && from.scheme() == "http"
+                        && to.scheme() == "https")
+            });
+        if stays {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
 /// How long a throttled read waits in total before it gives up. The cloud
 /// connector counts requests over a rolling minute, so this outlasts a burst.
 const THROTTLE_PATIENCE: Duration = Duration::from_secs(60);
@@ -119,49 +187,33 @@ pub(crate) fn retry_after_secs(headers: &reqwest::header::HeaderMap) -> Option<u
 const USER_AGENT: &str = concat!("unifly/", env!("CARGO_PKG_VERSION"));
 
 impl TransportConfig {
-    /// Build a `reqwest::Client` from this config.
+    /// Build a `reqwest::Client` from this config. It follows redirects only
+    /// on the same host.
     pub fn build_client(&self) -> Result<reqwest::Client, crate::error::Error> {
-        ensure_crypto_provider();
-        let mut builder = reqwest::Client::builder()
-            .timeout(self.timeout)
-            .user_agent(USER_AGENT);
-
-        match &self.tls {
-            TlsMode::System => {}
-            TlsMode::CustomCa(path) => {
-                let cert_pem = std::fs::read(path).map_err(|e| {
-                    crate::error::Error::Tls(format!("failed to read CA cert: {e}"))
-                })?;
-                let cert = reqwest::Certificate::from_pem(&cert_pem)
-                    .map_err(|e| crate::error::Error::Tls(format!("invalid CA cert: {e}")))?;
-                builder = builder.add_root_certificate(cert);
-            }
-            TlsMode::DangerAcceptInvalid => {
-                builder = builder.danger_accept_invalid_certs(true);
-            }
-        }
-
-        if let Some(ref jar) = self.cookie_jar {
-            builder = builder.cookie_provider(Arc::clone(jar));
-        }
-
-        builder
-            .build()
-            .map_err(|e| crate::error::Error::Tls(format!("failed to build HTTP client: {e}")))
+        self.build(reqwest::Client::builder().redirect(stay_on_host()))
     }
 
     /// Build a `reqwest::Client` with additional default headers.
     ///
-    /// Used by the Integration API client to inject the `X-API-KEY` header.
+    /// The API clients use it for the `X-API-KEY` header, so it follows no
+    /// redirect: a default header would go wherever the redirect leads.
     pub fn build_client_with_headers(
         &self,
-        headers: reqwest::header::HeaderMap,
+        headers: HeaderMap,
+    ) -> Result<reqwest::Client, crate::error::Error> {
+        self.build(
+            reqwest::Client::builder()
+                .default_headers(headers)
+                .redirect(refuse_redirects()),
+        )
+    }
+
+    fn build(
+        &self,
+        builder: reqwest::ClientBuilder,
     ) -> Result<reqwest::Client, crate::error::Error> {
         ensure_crypto_provider();
-        let mut builder = reqwest::Client::builder()
-            .timeout(self.timeout)
-            .user_agent(USER_AGENT)
-            .default_headers(headers);
+        let mut builder = builder.timeout(self.timeout).user_agent(USER_AGENT);
 
         match &self.tls {
             TlsMode::System => {}

@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, HeaderValue};
-use secrecy::ExposeSecret;
+use crate::transport::api_key_headers;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -46,16 +45,7 @@ impl SiteManagerClient {
         api_key: &secrecy::SecretString,
         transport: &crate::TransportConfig,
     ) -> Result<Self, Error> {
-        let mut headers = HeaderMap::new();
-        let mut key_value = HeaderValue::from_str(api_key.expose_secret()).map_err(|error| {
-            Error::Authentication {
-                message: format!("invalid API key header value: {error}"),
-            }
-        })?;
-        key_value.set_sensitive(true);
-        headers.insert("X-API-KEY", key_value);
-
-        let http = transport.build_client_with_headers(headers)?;
+        let http = transport.build_client_with_headers(api_key_headers(api_key)?)?;
         let base_url = Self::normalize_base_url(base_url)?;
 
         Ok(Self {

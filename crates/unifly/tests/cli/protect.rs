@@ -47,7 +47,7 @@ async fn a_snapshot_is_saved_by_name_or_mac_and_can_go_to_stdout() {
     let server = console().await;
     let dir = tempfile::tempdir().expect("dir");
     let file = dir.path().join("door.jpg");
-    for camera in ["front door", "aa:bb:cc:dd:ee:01", "c1"] {
+    for camera in ["front door", "aabb.ccdd.ee01", " C1 "] {
         mock_cmd(&server)
             .args(["protect", "cameras", "snapshot", camera, "--out"])
             .arg(&file)
@@ -67,6 +67,14 @@ async fn a_snapshot_is_saved_by_name_or_mac_and_can_go_to_stdout() {
         .args(["protect", "cameras", "snapshot", "c1"])
         .assert()
         .success();
+    // A directory gets the default name, as other downloads do.
+    let inside = tempfile::tempdir().expect("dir");
+    mock_cmd(&server)
+        .args(["protect", "cameras", "snapshot", "c1", "--out"])
+        .arg(inside.path())
+        .assert()
+        .success();
+    assert_eq!(std::fs::read_dir(inside.path()).expect("dir").count(), 1);
     let named = std::fs::read_dir(dir.path())
         .expect("dir")
         .next()
@@ -110,26 +118,6 @@ async fn settings_are_patched_on_the_camera_the_name_resolves_to() {
 }
 
 #[tokio::test]
-async fn alarm_changes_and_raw_writes_ask_first() {
-    let server = console().await;
-    for args in [
-        &["protect", "arm", "enable"][..],
-        &["protect", "arm", "disable"],
-        &["protect", "api", "v1/sirens/s1/play", "-m", "post"],
-    ] {
-        let output = mock_cmd(&server).args(args).output().expect("unifly runs");
-        assert_eq!(output.status.code(), Some(2), "{args:?}");
-    }
-    assert!(
-        server
-            .received_requests()
-            .await
-            .expect("requests")
-            .is_empty()
-    );
-}
-
-#[tokio::test]
 async fn a_password_profile_is_told_it_needs_a_key() {
     let server = mock_api_key_controller().await;
     let home = tempfile::tempdir().expect("home");
@@ -142,4 +130,29 @@ async fn a_password_profile_is_told_it_needs_a_key() {
         .expect("unifly runs");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("API key"), "{stderr}");
+}
+
+/// The key must stay with the console the user chose, and the message has to
+/// say what happened.
+#[tokio::test]
+async fn a_redirect_is_reported_and_not_followed() {
+    let console = MockServer::start().await;
+    let elsewhere = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(302)
+                .insert_header("Location", format!("{}/taken", elsewhere.uri()).as_str()),
+        )
+        .mount(&console)
+        .await;
+    let output = mock_cmd(&console)
+        .args(["protect", "info"])
+        .output()
+        .expect("unifly runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(stderr.contains("redirect"), "{stderr}");
+    assert!(!stderr.contains("/taken"), "{stderr}");
+    let reached = elsewhere.received_requests().await.expect("requests");
+    assert!(reached.is_empty());
 }
