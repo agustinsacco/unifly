@@ -12,7 +12,7 @@ use unifly::cli::demo_fleet::{self, DemoSwitch};
 use unifly::cli::error::{CliError, CredentialSource};
 use unifly::cli::terminal_text::colors_only;
 use unifly::cli::{commands, json_error, notes, read_only, updates};
-use unifly::config::resolve;
+use unifly::config::{ApiKeySource, api_key_source, resolve};
 
 use unifly_api::Controller;
 
@@ -56,12 +56,11 @@ fn main() {
     };
 
     let ready = apply_output_defaults(&mut cli, &unset);
-    let ready = ready.and_then(|()| match &cli.global.controller {
-        Some(url)
-            if matches.value_source("controller") == Some(ValueSource::EnvVariable)
-                && commands::config_cmd::is_unattended_setup(&cli.command) =>
-        {
-            commands::config_cmd::refuse_server_from_environment(url)
+    let ready = ready.and_then(|()| match std::env::var("UNIFI_URL") {
+        Ok(variable) if commands::config_cmd::is_unattended_setup(&cli.command) => {
+            let by_flag = matches.value_source("controller") == Some(ValueSource::CommandLine);
+            let flag = cli.global.controller.as_deref().filter(|_| by_flag);
+            commands::config_cmd::refuse_other_server(&variable, flag)
         }
         _ => Ok(()),
     });
@@ -195,9 +194,9 @@ fn init_tracing(verbosity: u8) {
     };
 
     let chosen = EnvFilter::try_from_default_env();
-    // Logs someone asked for are shown as they come. The default warnings
-    // are notes like any other.
-    let live = verbosity > 0 || chosen.is_ok();
+    // Logs asked for with -v are shown as they come. Others are notes like
+    // any other: RUST_LOG can be left over from another program.
+    let live = verbosity > 0;
 
     tracing_subscriber::fmt()
         // It reports a failed write with `eprintln!`, which panics when
@@ -422,16 +421,9 @@ fn explain_credentials(err: CliError, global: &GlobalOpts) -> CliError {
             let Some(profile) = cfg.profiles.get(&name) else {
                 return err;
             };
-            // A variable that is set wins over the file, so the file is not
-            // what was rejected.
-            let from_variable = profile
-                .api_key_env
-                .as_ref()
-                .is_some_and(|variable| std::env::var_os(variable).is_some());
-            let source = match &profile.api_key_file {
-                Some(file)
-                    if !from_variable
-                        && matches!(profile.auth_mode.as_str(), "integration" | "cloud") =>
+            let source = match api_key_source(profile) {
+                ApiKeySource::File(file)
+                    if matches!(profile.auth_mode.as_str(), "integration" | "cloud") =>
                 {
                     CredentialSource::KeyFile(file)
                 }

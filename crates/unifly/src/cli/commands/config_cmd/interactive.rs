@@ -13,6 +13,7 @@ use crate::cli::args::{ColorMode, GlobalOpts};
 use crate::cli::commands::cloud;
 use crate::cli::error::{CliError, shell_quote};
 use crate::cli::output;
+use crate::cli::terminal_text::printable;
 use crate::config::{Config, Profile, setup_address};
 
 use super::pending_secrets::{PendingSecrets, keyring_error};
@@ -261,9 +262,13 @@ fn host_choice_label(host: &Host) -> String {
     }
 
     if details.is_empty() {
-        host.display_name()
+        printable(&host.display_name())
     } else {
-        format!("{} [{}]", host.display_name(), details.join(" • "))
+        format!(
+            "{} [{}]",
+            printable(&host.display_name()),
+            details.join(" • ")
+        )
     }
 }
 
@@ -334,7 +339,7 @@ fn select_host<'a>(ui: &WizardUi, hosts: &'a [Host]) -> Result<&'a Host, CliErro
         [host] => {
             ui.success(&format!(
                 "Using console {}",
-                ui.accent(&host.display_name())
+                ui.accent(&printable(&host.display_name()))
             ));
             Ok(host)
         }
@@ -729,7 +734,7 @@ async fn choose_cloud_profile(
     let host = select_host(ui, &hosts)?;
     ui.step(&format!(
         "Reading sites from {}...",
-        ui.accent(&host.display_name())
+        ui.accent(&printable(&host.display_name()))
     ));
     let sites = cloud::connector_sites(controller, &host.id, key, transport).await?;
     let site = select_site_internal_reference(ui, &sites)?;
@@ -751,7 +756,7 @@ async fn choose_cloud_profile(
         timeout: None,
         read_only: None,
     };
-    Ok((host.display_name(), profile))
+    Ok((printable(&host.display_name()), profile))
 }
 
 pub(super) async fn run_cloud_setup(global: &GlobalOpts) -> Result<(), CliError> {

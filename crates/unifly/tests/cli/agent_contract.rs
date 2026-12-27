@@ -475,3 +475,14 @@ async fn notes_wait_until_the_command_has_worked() {
         .unwrap();
     assert_eq!(error_of(&output)["kind"], "not_found");
 }
+
+#[tokio::test]
+async fn a_leftover_rust_log_does_not_break_the_json_error() {
+    let server = mock_api_key_controller().await;
+    let output = mock_cmd(&server)
+        .env("RUST_LOG", "debug")
+        .args(["-o", "json", "networks", "get", "nosuch"])
+        .output()
+        .unwrap();
+    error_of(&output);
+}

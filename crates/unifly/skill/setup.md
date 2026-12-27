@@ -13,7 +13,8 @@ First check what is there: `unifly config profiles` and `unifly doctor`.
 
    ```bash
    mkdir -p ~/.config/unifly
-   (umask 077; read -rs key; printf '%s\n' "$key" > ~/.config/unifly/cloud.key)
+   install -m 600 /dev/null ~/.config/unifly/cloud.key   # Empty, and only yours
+   (read -rs key; printf '%s\n' "$key" > ~/.config/unifly/cloud.key)
    ```
 
 2. See which consoles the key reaches. This saves nothing:

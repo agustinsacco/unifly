@@ -96,10 +96,9 @@ fn roll_back(error: CliError, store: &dyn SecretStore, written: &[Written]) -> C
         error
     } else {
         // Not a validation error, which would mean that nothing changed.
-        CliError::Io(std::io::Error::other(format!(
-            "{error}, and {}",
-            unrestored.join(", and ")
-        )))
+        CliError::KeyringLeftChanged {
+            reason: format!("{error}, and {}", unrestored.join(", and ")),
+        }
     }
 }
 

@@ -47,7 +47,8 @@ A script or an agent can set up every console from a key file. Save the key your
 
 ```bash
 mkdir -p ~/.config/unifly
-(umask 077; read -rs key; printf '%s\n' "$key" > ~/.config/unifly/cloud.key)
+install -m 600 /dev/null ~/.config/unifly/cloud.key   # Empty, and only yours
+(read -rs key; printf '%s\n' "$key" > ~/.config/unifly/cloud.key)
 ```
 
 Then name the consoles. `--dry-run` shows the result and saves nothing.

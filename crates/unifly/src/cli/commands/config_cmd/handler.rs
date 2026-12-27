@@ -1,7 +1,7 @@
 use crate::cli::args::{ConfigArgs, ConfigCommand, GlobalOpts};
 use crate::cli::error::CliError;
 use crate::cli::output;
-use crate::config::resolve;
+use crate::config::{ApiKeySource, api_key_source, resolve};
 
 use super::cloud_setup;
 use super::interactive::{run_init, store_piped_secrets, store_profile_secrets};
@@ -194,25 +194,27 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                 store_profile_secrets(&profile_name, &prof.auth_mode)?;
             }
             let uses_key = !matches!(prof.auth_mode.as_str(), "session" | "legacy");
-            let key_source = if let Some(variable) = &prof.api_key_env
-                && std::env::var_os(variable).is_some()
-            {
-                Some(format!("the variable {variable}"))
-            } else if let Some(file) = &prof.api_key_file {
-                Some(file.display().to_string())
-            } else {
-                prof.api_key.as_ref().map(|_| "config.toml".to_owned())
+            let key_source = match api_key_source(prof) {
+                ApiKeySource::Variable(name) => Some(format!("the variable {name}")),
+                ApiKeySource::File(file) => Some(file.display().to_string()),
+                ApiKeySource::Config => Some("config.toml".to_owned()),
+                ApiKeySource::Keyring => None,
             };
             if let Some(source) = key_source.filter(|_| uses_key) {
                 eprintln!(
                     "note: this profile reads its API key from {source}, not from the keyring"
                 );
             }
-            if prof.password.is_some()
+            let password_source = if std::env::var("UNIFI_PASSWORD").is_ok() {
+                Some("the variable UNIFI_PASSWORD")
+            } else {
+                prof.password.as_ref().map(|_| "config.toml")
+            };
+            if let Some(source) = password_source
                 && !matches!(prof.auth_mode.as_str(), "integration" | "cloud")
             {
                 eprintln!(
-                    "note: this profile reads its password from config.toml, not from the keyring"
+                    "note: this profile reads its password from {source}, not from the keyring"
                 );
             }
             Ok(())

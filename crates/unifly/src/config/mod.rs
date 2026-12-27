@@ -847,6 +847,30 @@ pub(crate) fn secrets_in_use() -> Vec<String> {
     )
 }
 
+/// Where a profile's API key comes from, the first that applies.
+pub enum ApiKeySource<'a> {
+    /// The variable that `api_key_env` names, when it is set.
+    Variable(&'a str),
+    File(&'a Path),
+    Config,
+    Keyring,
+}
+
+/// The one order of precedence, for the lookup and for what is said about it.
+pub fn api_key_source(profile: &Profile) -> ApiKeySource<'_> {
+    if let Some(name) = &profile.api_key_env
+        && std::env::var(name).is_ok()
+    {
+        ApiKeySource::Variable(name)
+    } else if let Some(file) = &profile.api_key_file {
+        ApiKeySource::File(file)
+    } else if profile.api_key.is_some() {
+        ApiKeySource::Config
+    } else {
+        ApiKeySource::Keyring
+    }
+}
+
 fn find_api_key(profile: &Profile, profile_name: &str) -> Result<SecretString, ConfigError> {
     // 1. Profile's api_key_env → env var lookup
     if let Some(ref env_name) = profile.api_key_env

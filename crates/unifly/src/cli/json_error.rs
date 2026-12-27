@@ -113,7 +113,10 @@ fn outcome(error: &CliError, effect: Effect, sent: bool) -> Option<Outcome> {
         Effect::Dashboard => true,
         Effect::Local => matches!(
             error,
-            CliError::Io(_) | CliError::ConfigError(_) | CliError::SkillInstallFailed { .. }
+            CliError::Io(_)
+                | CliError::ConfigError(_)
+                | CliError::KeyringLeftChanged { .. }
+                | CliError::SkillInstallFailed { .. }
         ),
     };
     Some(if unknown {

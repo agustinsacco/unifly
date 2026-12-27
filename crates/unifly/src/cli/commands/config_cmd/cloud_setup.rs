@@ -233,19 +233,23 @@ fn read_key(args: &CloudSetupArgs) -> Result<(KeySource, SecretString), CliError
     Ok((KeySource::Keyring, key))
 }
 
-/// Refuse a setup by flags whose server is only named by `UNIFI_URL`. That is
-/// often a console's address, and the Site Manager key must not go there.
-pub fn refuse_server_from_environment(controller: &str) -> Result<(), CliError> {
-    if controller.trim().trim_end_matches('/') == crate::config::DEFAULT_CLOUD_CONTROLLER_URL {
+/// Refuse a setup by flags while `UNIFI_URL` names another server than the
+/// one this setup uses. It is often a console's address, and it wins over the
+/// saved profile, so the Site Manager key would go there: now, or in the next
+/// command. The value is not repeated, since a URL can hold a password.
+pub fn refuse_other_server(variable: &str, flag: Option<&str>) -> Result<(), CliError> {
+    let bare = |url: &str| url.trim().trim_end_matches('/').to_owned();
+    let used = flag.map_or_else(
+        || crate::config::DEFAULT_CLOUD_CONTROLLER_URL.to_owned(),
+        bare,
+    );
+    if bare(variable) == used {
         return Ok(());
     }
     Err(invalid(
         "UNIFI_URL",
-        format!(
-            "this setup would send the Site Manager key to {}. Nothing was sent. Unset \
-             UNIFI_URL, or name that server with --controller if you mean it",
-            printable(controller)
-        ),
+        "it is set, so the Site Manager key would be sent to the server it names. Nothing was \
+         sent. Unset UNIFI_URL and run this again",
     ))
 }
 

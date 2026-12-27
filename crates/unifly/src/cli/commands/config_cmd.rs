@@ -6,7 +6,7 @@ mod interactive;
 mod pending_secrets;
 mod support;
 
-pub use cloud_setup::{is_unattended_setup, refuse_server_from_environment};
+pub use cloud_setup::{is_unattended_setup, refuse_other_server};
 
 use crate::cli::args::{ConfigArgs, GlobalOpts};
 use crate::cli::error::CliError;

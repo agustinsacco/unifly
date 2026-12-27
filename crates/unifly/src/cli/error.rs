@@ -275,6 +275,11 @@ pub enum CliError {
     )]
     SkillFileExists { path: String },
 
+    /// A failed save that could not put the keyring back as it was.
+    #[error("The keyring was left changed: {reason}")]
+    #[diagnostic(code(unifi::keyring_changed))]
+    KeyringLeftChanged { reason: String },
+
     #[error("Could not install the agent skill at {path}")]
     #[diagnostic(code(unifi::skill_install))]
     SkillInstallFailed {
@@ -343,6 +348,7 @@ impl CliError {
             | Self::ConfigError(crate::config::ConfigError::Load { .. })
             | Self::NonInteractiveRequiresYes { .. }
             | Self::SiteAmbiguous { .. }
+            | Self::KeyringLeftChanged { .. }
             | Self::Ambiguous { .. } => exit_code::USAGE,
             Self::Unsupported { .. }
             | Self::NotYetImplemented { .. }

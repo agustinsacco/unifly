@@ -561,6 +561,17 @@ async fn a_server_that_only_the_environment_names_gets_no_key() {
     let output = run(&lab.server.uri());
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(stderr(&output).contains("UNIFI_URL"), "{}", stderr(&output));
+    // Naming the server by flag is no help while the variable stays: the
+    // next command would follow it. The value itself is not repeated.
+    let mut command = lab.command();
+    command
+        .env("UNIFI_URL", "https://me:hunter22@192.0.2.1")
+        .args(["--all-consoles", "--key-file"])
+        .arg(lab.key_path());
+    let output = lab.check(&mut command);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(!stderr(&output).contains("hunter22"), "{}", stderr(&output));
+    assert!(lab.config().is_none());
     assert!(lab.server.received_requests().await.unwrap().is_empty());
 }
 
