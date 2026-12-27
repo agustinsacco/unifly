@@ -180,6 +180,46 @@ other list moves across the system rules. Keep the file: undoing the change mean
 one `--set` per list. An empty list cannot be written; move its policies into the
 other list instead.
 
+## Change something on a real network
+
+```bash
+export UNIFI_READ_ONLY=1                          # until the user approves
+unifly schema wifi update | jq '{disruptive, dry_run, confirms}'
+unifly -p home wifi list --all -o json > before.json
+```
+
+Tell the user what will change, who it disconnects, and the command that puts it
+back. If `disruptive` is true and the console is only reachable through the network
+you are about to change, say so: a mistake there can lock everyone out. After the
+approval, lift read-only mode for that one command and read the record back:
+
+```bash
+env -u UNIFI_READ_ONLY unifly -p home wifi update ID -F change.json -o json
+unifly -p home wifi get ID -o json
+```
+
+## Compare two consoles
+
+```bash
+unifly --all-sites networks list --all -o json > networks-all.json
+jq -r '.[] | .console.name as $c | if .ok then .data[] |
+  [$c, .name, .vlan_id, .subnet] else [$c, "FAILED", .error] end | @tsv' \
+  networks-all.json
+```
+
+One console that fails does not hide the others, but the command exits 1. Each
+console allows 100 requests a minute, and a full inventory takes about 20.
+
+## Look at a camera
+
+```bash
+unifly protect cameras list -o json | jq -r '.[] | [.name, .state] | @tsv'
+unifly protect cameras snapshot "Front Door" --out door.jpg -o json
+```
+
+A camera whose `state` is not `CONNECTED` has no picture. Snapshots show people
+and places: keep the file private, and delete it when the task is done.
+
 ## Create a record from a template
 
 ```bash

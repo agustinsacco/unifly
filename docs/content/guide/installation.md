@@ -1,73 +1,42 @@
 +++
 title = "Installation"
-description = "Install unifly via Homebrew, Cargo, AUR, or binary download"
+description = "Build this fork with Cargo, or install the original"
 weight = 1
 +++
 
-## Quick Install
+## Install This Fork
+
+You need [Rust](https://rustup.rs/) 1.94 or newer and a C compiler. On Linux, also install the `lld` linker, `pkg-config`, and the D-Bus headers.
 
 ```bash
-# Linux / macOS
-curl -fsSL https://raw.githubusercontent.com/hyperb1iss/unifly/main/install.sh | sh
+sudo apt install lld pkg-config libdbus-1-dev    # Debian and Ubuntu
+cargo install --locked --git https://github.com/agustinsacco/unifly unifly
 ```
 
-```powershell
-# Windows
-irm https://raw.githubusercontent.com/hyperb1iss/unifly/main/install.ps1 | iex
-```
+The binary goes in `~/.cargo/bin`. For the CLI without the dashboard, add `--no-default-features --features cli`. Run the same command with `--force` to update.
 
-The installer downloads the latest release binary for your platform and installs the [agent skill](@/guide/agents.md) for your user. Set `UNIFLY_NO_SKILL=1` to skip the skill.
-
-- **Linux and macOS**: the binary goes in `/usr/local/bin` if you can write there, otherwise in `~/.local/bin`. Set `INSTALL_DIR` to an existing directory to choose another place. If the directory is not on your `PATH`, the installer prints the line to add to your shell profile.
-- **Windows**: the binary goes in `%LOCALAPPDATA%\unifly\bin`, and the installer adds that to your user `PATH`. Open a new terminal to pick it up.
-
-## Supported Platforms
-
-| Platform              | Prebuilt binary | Needs                  |
-| --------------------- | --------------- | ---------------------- |
-| Linux x86_64          | Yes             | glibc 2.28 or newer    |
-| Linux arm64           | Yes             | glibc 2.28 or newer    |
-| macOS (Apple Silicon) | Yes             |                        |
-| Windows x86_64        | Yes             |                        |
-| macOS (Intel)         | No              | `cargo install unifly` |
-
-glibc 2.28 covers Ubuntu 20.04, Debian 10, RHEL 8, and anything newer; `ldd --version` prints yours. Releases from 0.13.0 to 0.17.0 were built on a newer system: their x86_64 binary needs glibc 2.43 and stops with `GLIBC_2.43' not found` on Ubuntu 24.04 and Debian 13, and their arm64 binary needs 2.39. Use a later release or [Cargo](#package-managers) there. Alpine and other musl systems need Cargo too.
-
-## Package Managers
+From a checkout:
 
 ```bash
-# Homebrew
-brew install hyperb1iss/tap/unifly
-```
-
-```bash
-# AUR (Arch)
-yay -S unifly-bin
-```
-
-```bash
-# Cargo (Rust 1.94+ and a C compiler)
-cargo install unifly
-```
-
-## From Source
-
-Install Rust through [rustup](https://rustup.rs/). On Linux, a checkout also needs the `lld` linker (`apt install lld` or `pacman -S lld`).
-
-```bash
-git clone https://github.com/hyperb1iss/unifly.git
+git clone https://github.com/agustinsacco/unifly.git
 cd unifly
 cargo build --workspace --release
 # Binary at target/release/unifly
 ```
 
-Or install directly from git:
+## Install the Original
 
-```bash
-cargo install --git https://github.com/hyperb1iss/unifly.git unifly
-```
+The fork has no prebuilt binaries. The original project does, but they do **not** have cameras, `--all-sites`, read-only mode, `schema`, or setup from a key file.
 
-For the CLI without the dashboard, add `--no-default-features --features cli` to either `cargo install` command.
+| Method       | Command                                                                                |
+| ------------ | -------------------------------------------------------------------------------------- |
+| Linux, macOS | `curl -fsSL https://raw.githubusercontent.com/hyperb1iss/unifly/main/install.sh \| sh` |
+| Windows      | `irm https://raw.githubusercontent.com/hyperb1iss/unifly/main/install.ps1 \| iex`      |
+| Homebrew     | `brew install hyperb1iss/tap/unifly`                                                   |
+| Arch (AUR)   | `yay -S unifly-bin`                                                                    |
+| Cargo        | `cargo install unifly`                                                                 |
+
+The Linux binaries need glibc 2.28 or newer. On Alpine and Intel Macs, use Cargo.
 
 ## Shell Completions
 
@@ -96,16 +65,15 @@ unifly completions powershell | Out-String | Invoke-Expression
 
 ## Agent Skill
 
-Coding agents find unifly through a small discovery skill. Package managers
-install unifly for every user and cannot write into your home directory, so
-after Homebrew, AUR, Cargo, or a manual download, add it yourself:
+Coding agents find unifly through a small discovery skill. Cargo does not
+install it, so add it yourself:
 
 ```bash
 unifly skill --install
 ```
 
 It lands in `~/.agents/skills/unifly/SKILL.md`. See
-[AI Agent Skill](@/guide/agents.md) for Claude Code and other directories.
+[AI Agents](@/guide/agents.md) for Claude Code and other directories.
 
 ## Verify
 
@@ -118,7 +86,11 @@ The demo lists devices on a fictional network, including the offline access poin
 
 ## Update checks
 
-Run `unifly check-update` to compare your installed version with the latest stable release on GitHub. The check never installs anything. To upgrade, use your package manager or rerun the installer.
+Run `unifly check-update` to compare your installed version with the latest stable release on GitHub. The check never installs anything.
+
+{% <warning> %}
+The check looks at the original project's releases. If you install one of those over this fork, you lose the fork's features. Update the fork with `cargo install` as above, and set `UNIFLY_NO_UPDATE_CHECK=1` to stop the notices.
+{% </warning> %}
 
 The dashboard and interactive controller commands with table output check in the background. After a successful check, unifly waits 24 hours before checking again. You never have to wait for GitHub. The check uses a separate HTTPS connection and sends no controller details or credentials.
 

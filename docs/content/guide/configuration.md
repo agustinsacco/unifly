@@ -96,6 +96,8 @@ timeout = 45
 | `password`     | string                                      | Session/Hybrid password in plaintext (prefer the keyring via `config set-password`)                                                                 |
 | `api_key`      | string                                      | Integration API key (prefer `api_key_env`)                                                                                                          |
 | `api_key_env`  | string                                      | Env var name containing the API key                                                                                                                 |
+| `api_key_file` | path                                        | File that holds the API key. It must be yours, with mode 600. Relative paths start at the config directory                                          |
+| `read_only`    | bool                                        | Refuse commands that change the console. See [Read-only mode](#read-only-mode)                                                                      |
 | `host_id`      | string                                      | Site Manager console ID for cloud mode                                                                                                              |
 | `host_id_env`  | string                                      | Env var name containing the console ID                                                                                                              |
 | `totp_env`     | string                                      | Env var name for MFA one-time password                                                                                                              |
@@ -105,7 +107,7 @@ timeout = 45
 | `timeout`      | seconds                                     | Request timeout (default: 30)                                                                                                                       |
 
 {% <tip> %}
-Use `api_key_env` instead of `api_key` to avoid putting secrets in the config file. The API key is read from the named environment variable at runtime.
+Use `api_key_file` or `api_key_env` instead of `api_key` to keep the key out of the config file.
 {% </tip> %}
 
 ### Defaults Reference
@@ -127,7 +129,7 @@ The `[defaults]` section applies to every profile. Edit it in `config.toml`, bec
 
 `unifly config set <key> <value>` supports these keys:
 
-`controller`, `site`, `auth_mode`, `api_key`, `api_key_env`, `host_id`, `host_id_env`, `username`, `insecure`, `timeout`, `ca_cert`
+`controller`, `site`, `auth_mode`, `api_key`, `api_key_env`, `api_key_file`, `host_id`, `host_id_env`, `username`, `insecure`, `timeout`, `ca_cert`, `read_only`
 
 ```bash
 unifly config set auth_mode hybrid
@@ -153,6 +155,7 @@ These variables stand in for the matching global flags and session credentials, 
 | `UNIFI_SITE`             | Target site name or UUID                                                      |
 | `UNIFI_OUTPUT`           | Default output format                                                         |
 | `UNIFI_INSECURE`         | `true` to accept self-signed certs, `false` to force verification             |
+| `UNIFI_READ_ONLY`        | `true` to refuse commands that change a console                               |
 | `UNIFI_TIMEOUT`          | Request timeout in seconds                                                    |
 | `UNIFI_TOTP`             | One-time password for MFA controllers                                         |
 | `UNIFI_HOST_ID`          | Site Manager console ID (cloud mode)                                          |
@@ -216,6 +219,8 @@ These flags work with every command:
 -v, --verbose            Increase verbosity (-v, -vv, -vvv)
 -q, --quiet              Suppress non-error output
 -y, --yes                Skip confirmation prompts
+    --all-sites          Run a read on every console the key can reach
+    --read-only[=BOOL]   Refuse commands that change a console
     --timeout <SECS>     Request timeout (default 30, profiles may override)
     --color <MODE>       Color: auto, always, never
     --no-cache           Force fresh login (bypass session cache)
@@ -228,6 +233,22 @@ These flags work with every command:
     --demo-fleet         Use the offline demo network instead of a controller
     --demo-seed <SEED>   Pick a different demo network
 ```
+
+## Read-only Mode
+
+Read-only mode refuses every command that would change a console, before anything is sent. The dashboard follows it too.
+
+```bash
+unifly --read-only devices list                  # One command
+export UNIFI_READ_ONLY=1                         # This shell
+unifly -p office config set read_only true       # Always, for one profile
+```
+
+It is on when any of the three says so. `--read-only=false` does not turn off the other two. Commands that only change your own config still work. A refused command exits 5.
+
+{% <warning> %}
+This prevents mistakes. It is not a security boundary: the key keeps its full access, and anyone who can edit the config can turn it off. For a hard limit, create a key with read access only.
+{% </warning> %}
 
 ## TLS Certificates
 

@@ -284,7 +284,8 @@ new default site to the profile; use `--site` for a single command. ISP metrics
 can be partial, with a warning on stderr.
 
 `--all-sites` runs a read on every console and is refused for writes. JSON is one
-array of `{console, ok, data, error}`. Match on `console.id`: two consoles can
+array of `{console, ok, data, error}`. `unifly schema` marks the commands that
+take it with `all_sites`. Match on `console.id`: two consoles can
 report the same site ID. It exits 1 when any console failed, with the other
 answers still on stdout.
 
@@ -296,6 +297,10 @@ Name a device by ID, MAC address or name; a name two devices share is refused.
 stdout with `--out -`. `set` takes a JSON object with only the fields to change.
 `protect arm enable`, `protect arm disable` and `protect api` with a method other
 than GET ask for confirmation.
+
+The names of the fields that `set` accepts come from Protect: read them with `get`.
+A `--high-quality` snapshot fails on cameras that cannot take one. `arm` does not
+work while Protect uses its global alarm manager.
 
 ## Release checks
 

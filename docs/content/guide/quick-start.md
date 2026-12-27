@@ -46,7 +46,7 @@ Sign in to [unifi.ui.com](https://unifi.ui.com), open **Settings > API Keys**, a
 unifly config cloud-setup
 ```
 
-The wizard checks the key and lets you choose a console and site. Save the profile as your default or use its name with `-p`. See [Cloud & Site Manager](@/guide/cloud.md) for fleet queries and access limits.
+The wizard checks the key and lets you choose a console and site. Save the profile as your default or use its name with `-p`. See [Cloud & Site Manager](@/guide/cloud.md) for several consoles at once, [setup without the wizard](@/guide/cloud.md#set-up-without-the-wizard), and access limits.
 
 ## First Commands
 
@@ -127,6 +127,7 @@ unifly config init                    # Add another profile
 unifly config profiles                # List all profiles
 unifly config use office              # Switch default profile
 unifly -p home devices list           # One-off override
+unifly --all-sites devices list       # Every console, with a Site Manager key
 ```
 
 ## Next Steps
@@ -135,4 +136,5 @@ unifly -p home devices list           # One-off override
 - [Authentication](@/guide/authentication.md): API key vs password vs hybrid
 - [CLI Commands](@/reference/cli.md): full command reference
 - [TUI Dashboard](@/reference/tui.md): screen-by-screen guide with all keybindings
-- [AI Agent Skill](@/guide/agents.md): let your coding agent manage your network
+- [Cameras](@/guide/cameras.md): snapshots and camera settings
+- [AI Agents](@/guide/agents.md): let your coding agent manage your network

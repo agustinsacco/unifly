@@ -4,14 +4,14 @@ description = "Fleet queries and connector-routed control through Ubiquiti's clo
 weight = 5
 +++
 
-Use [Site Manager](https://unifi.ui.com) to reach UniFi consoles from outside their local networks. **Fleet queries** show the consoles your key can see. The **cloud connector** sends Integration API commands to one console and site.
+Use [Site Manager](https://unifi.ui.com) to reach UniFi consoles from outside their local networks. One key covers every console it can see. **Fleet queries** ask Site Manager about all of them. The **cloud connector** runs regular commands on one console.
 
 {% <mermaid> %}
 graph LR
 UNIFLY["unifly"] --> FLEET["Fleet API<br/><i>api.ui.com/v1</i>"]
 UNIFLY --> CONN["Cloud Connector<br/><i>/v1/connector/consoles/{host_id}</i>"]
 FLEET --> ALL["All consoles:<br/>hosts, sites, devices, ISP, SD-WAN"]
-CONN --> ONE["One console:<br/>Integration API commands"]
+CONN --> ONE["One console:<br/>Network and Protect commands"]
 
     style FLEET fill:#80ffea,color:#0a0a0f
     style CONN fill:#ff6ac1,color:#0a0a0f
@@ -40,6 +40,38 @@ auth_mode = "cloud"
 host_id = "ABC123..."       # The chosen console
 site = "default"
 ```
+
+### Set up without the wizard
+
+A script or an agent can set up every console from a key file. Save the key yourself; what you type is not shown:
+
+```bash
+mkdir -p ~/.config/unifly
+(umask 077; read -rs key; printf '%s\n' "$key" > ~/.config/unifly/cloud.key)
+```
+
+Then name the consoles. `--dry-run` shows the result and saves nothing.
+
+```bash
+unifly config cloud-setup --key-file ~/.config/unifly/cloud.key --all-consoles --dry-run
+unifly config cloud-setup --key-file ~/.config/unifly/cloud.key --all-consoles \
+  --name "Home Dream Machine=home" --name "Dream Router=cabin" --default home
+```
+
+| Flag                             | Does                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| `--key-file PATH`                | Saves the path as `api_key_file`. The key stays in the file             |
+| `--key-stdin`                    | Reads the key from a pipe and stores it in the OS keyring               |
+| `--all-consoles`, `--console ID` | Chooses consoles, by ID or name. Not needed when the key sees only one  |
+| `--name CONSOLE=NAME`            | Names a profile. Otherwise the console's name is used                   |
+| `--default NAME`                 | Sets the default profile                                                |
+| `--replace`                      | Allows it to overwrite an existing profile. `read_only` stays as it was |
+
+With any of these flags the command never asks. `-o json` returns the profiles and the `next_steps` to run. Running it again changes nothing. No flag takes the key itself, because other users can see a command's arguments.
+
+The key file must be yours and closed to others (`chmod 600`). Windows permissions are not checked. A locked keyring may ask you to unlock it when you use `--key-stdin`.
+
+### Notes
 
 The default endpoint is `https://api.ui.com`. Cloud profiles use system TLS verification even if you set `insecure` or `ca_cert` for local consoles.
 
@@ -105,7 +137,7 @@ unifly -p cloud --all-sites devices list
 unifly -p cloud --all-sites protect cameras list -o json
 ```
 
-If one console fails, the others still answer and the command exits with an error. Commands that change something are refused: pick one console with `--profile`. Tell consoles apart by console ID, because two consoles can report the same site ID.
+If one console fails, the others still answer and the command exits with an error. Commands that change something are refused, and so are a few reads that make sense on one console only: pick one with `--profile`. Tell consoles apart by console ID, because two consoles can report the same site ID.
 
 ## What Needs a Direct Connection
 

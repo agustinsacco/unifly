@@ -15,8 +15,8 @@ For end-user documentation see `README.md`. For contributor workflow see
 unifly is a Rust CLI and TUI for managing Ubiquiti UniFi network
 infrastructure. A single `unifly` binary ships three user-facing surfaces:
 
-- **CLI commands** (`unifly devices list`, etc.): 32 top-level commands
-  (31 without the `tui` feature). `unifly skill commands` prints the full
+- **CLI commands** (`unifly devices list`, etc.): 33 top-level commands
+  (32 without the `tui` feature). `unifly skill commands` prints the full
   inventory, generated from Clap.
 - **TUI dashboard** (`unifly tui`): an 11-screen Ratatui interface for
   real-time monitoring and interactive management. Nine screens have a tab;
