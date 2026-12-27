@@ -151,7 +151,15 @@ async fn a_redirect_is_reported_and_not_followed() {
         .expect("unifly runs");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success());
-    assert!(stderr.contains("redirect"), "{stderr}");
+    // Wrapping can fall anywhere in the message, the address included.
+    let unwrapped: String = stderr
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '│')
+        .collect();
+    assert!(
+        unwrapped.contains(&format!("refusedaredirectto{}", elsewhere.uri())),
+        "{stderr}"
+    );
     assert!(!stderr.contains("/taken"), "{stderr}");
     let reached = elsewhere.received_requests().await.expect("requests");
     assert!(reached.is_empty());
