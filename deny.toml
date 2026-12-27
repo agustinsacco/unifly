@@ -1,6 +1,12 @@
 [advisories]
 unmaintained = "workspace"
 yanked = "warn"
+ignore = [
+    # A local program can cut a client off from D-Bus, so a keyring lookup may
+    # fail. Fixed in zbus 6.9, which no stable keyring release uses yet.
+    # Remove this once keyring does.
+    { id = "RUSTSEC-2026-0724", reason = "no stable keyring uses zbus 6.9 yet" },
+]
 
 [licenses]
 allow = [

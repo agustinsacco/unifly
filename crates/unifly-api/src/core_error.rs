@@ -168,7 +168,7 @@ impl From<crate::error::Error> for CoreError {
             crate::error::Error::Transport(ref e) => {
                 if e.is_timeout() {
                     CoreError::Timeout { timeout_secs: 0 }
-                } else if e.is_connect() {
+                } else if e.is_connect() || e.is_redirect() {
                     CoreError::ConnectionFailed {
                         url: e
                             .url()

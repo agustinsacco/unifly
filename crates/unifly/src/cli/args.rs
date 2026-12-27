@@ -39,6 +39,8 @@ mod hotspot;
 mod nat;
 #[path = "args/networks.rs"]
 mod networks;
+#[path = "args/protect.rs"]
+mod protect;
 #[path = "args/radius.rs"]
 mod radius;
 #[path = "args/settings.rs"]
@@ -77,6 +79,7 @@ pub use firewall::*;
 pub use hotspot::*;
 pub use nat::*;
 pub use networks::*;
+pub use protect::*;
 pub use radius::*;
 pub use settings::*;
 pub use sites::*;
@@ -175,6 +178,9 @@ pub enum Command {
     /// Manage networks and VLANs
     #[command(visible_alias = "net", visible_alias = "n")]
     Networks(NetworksArgs),
+
+    /// View and manage UniFi Protect cameras and devices
+    Protect(ProtectArgs),
 
     /// View RADIUS profiles
     Radius(RadiusArgs),

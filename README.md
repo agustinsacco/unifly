@@ -88,7 +88,7 @@ UniFi controllers expose multiple APIs with different capabilities. unifly unifi
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 🔮 **Triple-Path API Engine** | Integration API + Session API via a single API key on UniFi OS, plus Site Manager cloud fleet and connector support. Hybrid mode adds WebSocket for live event streaming                                            |
 | ⚡ **Real-Time TUI**          | 11-screen dashboard and network client: live traffic charts in real pixels (Kitty/Sixel/iTerm2), zoomable topology, 39 themes, plus device, client, network, firewall, and SSID management                          |
-| 🦋 **31 Top-Level Commands**  | Devices and switch port config-as-code, clients, networks, WiFi, firewall policies/zones/groups, ACLs, NAT, DNS, full VPN surface, DPI, RADIUS, site settings, topology, cloud fleet, raw API passthrough, `tui`... |
+| 🦋 **32 Top-Level Commands**  | Devices and switch port config-as-code, clients, networks, WiFi, firewall policies/zones/groups, ACLs, NAT, DNS, full VPN surface, DPI, RADIUS, site settings, topology, cloud fleet, raw API passthrough, `tui`... |
 | 📡 **Wi-Fi Observability**    | Neighboring APs, regulatory channels, per-client Wi-Fi experience scores, roam timelines                                                                                                                            |
 | 💎 **Flexible Output**        | Table, JSON, compact JSON, YAML, and plain text. Pipe-friendly for scripting                                                                                                                                        |
 | 🔒 **Secure Credentials**     | OS keyring storage for API keys and passwords by default. Explicit `api_key` / `password` in TOML config wins when set, useful for headless or shared machines.                                                     |
@@ -169,7 +169,7 @@ See the [quick start](https://hyperb1iss.github.io/unifly/guide/quick-start/) fo
 | **API Key**           | You have a UniFi OS console. Start here                | Nearly every command: config changes, device commands, stats, Wi-Fi observability, and `events list` |
 | **Hybrid**            | You also want live events                              | Everything above plus `events watch` and the TUI's live stream                                       |
 | **Username/Password** | Your controller has no API keys                        | Session data and live events, but not networks, WiFi, DNS, ACL, or firewall policies                 |
-| **Cloud**             | You can only reach the controller through Site Manager | Fleet queries, plus Integration API commands on one console                                          |
+| **Cloud**             | You can only reach the controller through Site Manager | Fleet queries, plus everything but live events on each console                                       |
 
 `unifly config init` sets up the first three and `unifly config cloud-setup` handles the last. Credentials go to your OS keyring unless you choose plaintext.
 
@@ -282,9 +282,8 @@ unifly tui --demo-fleet      # Explore a synthetic studio network, no controller
 `--demo-fleet` (or `UNIFI_DEMO_FLEET=1`) runs the CLI and TUI against Neon Harbor Studios, an offline simulated network with 13 devices, about 140 clients, six VLANs, and live traffic, events, and a few problems to find. It never reads your config or keyring, which makes it a safe sandbox for trying the TUI or pointing an agent at unifly.
 
 Cloud profiles can launch the TUI for a single connector-backed console. Fleet
-aggregation, Site Manager host switching, and the screens that need a
-controller session (Events, Stats, WiFi observability, VPN, NAT) are still outside
-the TUI surface there, and each of those screens says so.
+aggregation and Site Manager host switching are still outside the TUI surface
+there, and events arrive by polling.
 
 <p align="center">
   <img src="docs/images/tui-dashboard.png" alt="unifly TUI Dashboard: a WAN traffic chart, a Needs attention list led by an offline access point, gateway and health status, access points, networks, top clients, and recent events" width="900">

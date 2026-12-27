@@ -36,6 +36,9 @@
 //!   events, statistics, admin users, DPI data, NAT, switch ports, site settings,
 //!   and real-time WebSocket events (the WebSocket always needs the cookie).
 //!
+//! - **Protect API** ([`ProtectClient`]): cameras, snapshots, sensors, and other
+//!   UniFi Protect devices, on the console or through the cloud connector.
+//!
 //! - **Site Manager API** ([`SiteManagerClient`]): Ubiquiti's cloud API for every
 //!   console on an account.
 //!
@@ -65,6 +68,7 @@
 pub mod auth;
 pub mod error;
 pub mod integration;
+pub mod protect;
 pub mod session;
 pub mod site_manager;
 pub mod transport;
@@ -88,6 +92,7 @@ pub use error::Error;
 pub use integration::IntegrationClient;
 pub use integration::types as integration_types;
 pub use jiff::{SignedDuration, Timestamp};
+pub use protect::{ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions};
 pub use session::models as session_models;
 pub use session::{SessionClient, TotpProvider};
 pub use site_manager::SiteManagerClient;

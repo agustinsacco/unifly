@@ -128,7 +128,7 @@ Ubiquiti's cloud API for fleets of consoles, spoken by the `SiteManagerClient`.
 Two surfaces run on the same key:
 
 - **Fleet endpoints**: hosts (consoles), sites, devices across the fleet, ISP metrics, and SD-WAN configs. These back the `unifly cloud` command group and need no controller connection.
-- **Cloud connector**: `https://api.ui.com/v1/connector/consoles/{host_id}` proxies the console's **Integration API**, so a cloud profile can run the regular Integration-backed commands against a console with no direct network path. The Session API is not proxied; commands that need it require direct controller access.
+- **Cloud connector**: `https://api.ui.com/v1/connector/consoles/{host_id}` proxies the console's **Integration API**, its Session API, and the Protect API, so a cloud profile can run the regular commands against a console with no direct network path. The event WebSocket is not proxied.
 
 [Site Manager](@/guide/cloud.md) is the guide to using it.
 

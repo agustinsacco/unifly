@@ -11,6 +11,7 @@ use std::time::Duration;
 use secrecy::SecretString;
 use unifly_api::integration_types::SiteResponse;
 use unifly_api::site_manager_types::Host;
+use unifly_api::transport::connector_url;
 use unifly_api::{
     ControllerPlatform, CoreError, IntegrationClient, SiteManagerClient, TlsMode, TransportConfig,
 };
@@ -125,10 +126,9 @@ pub(super) async fn connector_sites(
         });
     }
     let integration = IntegrationClient::from_api_key(
-        &format!(
-            "{}/v1/connector/consoles/{host_id}",
-            controller.trim_end_matches('/')
-        ),
+        connector_url(controller, host_id)
+            .map_err(api_error)?
+            .as_str(),
         api_key,
         transport,
         ControllerPlatform::Cloud,

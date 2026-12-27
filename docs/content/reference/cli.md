@@ -1,6 +1,6 @@
 +++
 title = "CLI Reference"
-description = "All 31 commands, flags, output formats, and gotchas"
+description = "All 32 commands, flags, output formats, and gotchas"
 weight = 1
 +++
 
@@ -84,7 +84,7 @@ unifly devices tags                             # List device tags
 
 `<DEVICE>` is the device name (case-insensitive), ID, IP, or MAC in any common spelling (`aa:bb:cc:dd:ee:ff`, `AA-BB-CC-DD-EE-FF`, `aabb.ccdd.eeff`). A name two devices share is an error that lists both; pass an ID then. `adopt` takes the MAC, since a pending device is not in the adopted inventory yet.
 
-All profiles support `list`, `get`, `adopt`, and `restart`. The Integration API handles `port-cycle` and `remove`. The Session API handles `locate`, `upgrade`, `provision`, and `speedtest`, and adds details such as client counts and uplink MACs. On a cloud profile unifly still tries `locate`, but Network 11 documents no such action there, so expect it to be refused.
+All profiles support `list`, `get`, `adopt`, and `restart`. The Integration API handles `port-cycle` and `remove`. The Session API handles `locate`, `upgrade`, `provision`, and `speedtest`, and adds details such as client counts and uplink MACs. A cloud profile reaches the Session API when its key has the private API grant.
 
 ### Switch Ports (config-as-code)
 
@@ -634,7 +634,23 @@ unifly cloud sdwan status <ID>                  # Deployment status and error co
 unifly cloud switch <SITE>                      # Point the cloud profile at a site
 ```
 
-`cloud` talks directly to the Site Manager fleet API at `api.ui.com` with a Site Manager API key; no controller connection is involved. The exception is `cloud switch`, which asks the console for its sites through the connector. With `auth_mode = "cloud"`, regular Integration-backed commands (`networks list`, `firewall policies list`, ...) tunnel through the cloud connector to one console. Set up with `unifly config cloud-setup`; the full story is on the [Cloud & Site Manager page](@/guide/cloud.md).
+`cloud` talks directly to the Site Manager fleet API at `api.ui.com` with a Site Manager API key; no controller connection is involved. The exception is `cloud switch`, which asks the console for its sites through the connector. With `auth_mode = "cloud"`, regular commands (`networks list`, `firewall policies list`, ...) tunnel through the cloud connector to one console. Set up with `unifly config cloud-setup`; the full story is on the [Cloud & Site Manager page](@/guide/cloud.md).
+
+## Protect (Cameras)
+
+```bash
+unifly protect cameras list                     # Cameras and their state
+unifly protect cameras snapshot "Front Door"    # Save a JPEG in this directory
+unifly protect cameras snapshot "Front Door" --package --out door.jpg
+unifly protect cameras set "Front Door" --data '{"micVolume": 40}'
+unifly protect cameras ptz "Yard" goto 1        # Move a PTZ camera to a preset
+unifly protect sensors list                     # Also lights, chimes, sirens, ...
+unifly protect nvr                              # Recorder details
+unifly protect arm list                         # Arm profiles
+unifly protect api v1/meta/info                 # Raw Protect request
+```
+
+Needs an API key: a local one, or a Site Manager key through the connector. A username and password do not work. Cameras are named by ID, MAC address, or name. `--high-quality` fails on cameras that cannot take a full HD still. `arm enable`, `arm disable`, and raw requests other than GET ask for confirmation. `arm` does not work while Protect uses its global alarm manager.
 
 ## Other Commands
 

@@ -158,8 +158,8 @@ decides what works:
 - `integration`: an API key. Integration API and, on UniFi OS, Session HTTP.
 - `session`: username and password. Session HTTP and live events.
 - `hybrid`: both of the above.
-- `cloud`: `cloud` fleet reads and the Integration API, nothing that needs
-  Session.
+- `cloud`: `cloud` fleet reads, the Integration API, and Session HTTP when the
+  key has the private API grant. No live events.
 
 Events, alarms, stats, health, NAT, switch port settings, and site settings
 need Session HTTP. `events watch` needs a password (`session` or `hybrid`).

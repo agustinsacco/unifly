@@ -709,7 +709,7 @@ async fn test_cloud_error_429_uses_retry_after_header() {
     let (server, client) = setup_cloud("console-123").await;
 
     Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "2.345s"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "72.345s"))
         .mount(&server)
         .await;
 
@@ -719,7 +719,7 @@ async fn test_cloud_error_429_uses_retry_after_header() {
         matches!(
             result,
             Err(Error::RateLimited {
-                retry_after_secs: 3
+                retry_after_secs: 73
             })
         ),
         "expected cloud rate limit error, got: {result:?}"

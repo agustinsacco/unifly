@@ -374,3 +374,23 @@ fn a_demo_fleet_nobody_asked_for_says_so() {
     assert_eq!(run(&["--quiet"], true), "");
     assert_eq!(run(&["--demo-fleet"], false), "");
 }
+
+#[tokio::test]
+async fn alarm_changes_and_raw_writes_ask_first() {
+    let server = MockServer::start().await;
+    for args in [
+        &["protect", "arm", "enable"][..],
+        &["protect", "arm", "disable"],
+        &["protect", "api", "v1/sirens/s1/play", "-m", "post"],
+    ] {
+        let output = mock_cmd(&server).args(args).output().expect("unifly runs");
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+    assert!(
+        server
+            .received_requests()
+            .await
+            .expect("requests")
+            .is_empty()
+    );
+}

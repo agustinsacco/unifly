@@ -129,6 +129,12 @@ fn decode_raw_json(body: &[u8]) -> Result<serde_json::Value, Error> {
     serde_json::from_slice(body).map_err(|error| Error::undecodable(&error, body))
 }
 
+fn rate_limited(headers: &reqwest::header::HeaderMap) -> Error {
+    Error::RateLimited {
+        retry_after_secs: crate::transport::retry_after_secs(headers).unwrap_or(5),
+    }
+}
+
 impl SessionClient {
     /// Create a new session client from a `TransportConfig`.
     ///
@@ -610,7 +616,36 @@ impl SessionClient {
         Url::parse(&full).expect("invalid v2 site URL")
     }
 
+    /// Build the URL of a raw request, kept below this site's application.
+    fn raw_url(&self, path: &str) -> Result<Url, Error> {
+        let base = self.base_url.as_str().trim_end_matches('/');
+        let prefix = self.platform.session_prefix().unwrap_or("");
+        crate::transport::url_below(&format!("{base}{prefix}/"), path)
+    }
+
+    /// Whether the controller refuses this key the Session API altogether, as
+    /// the cloud connector does for a key without the private API grant.
+    pub(crate) async fn is_forbidden(&self) -> bool {
+        let probe = self.http.get(self.site_url("self"));
+        self.send_read(probe)
+            .await
+            .is_ok_and(|answer| answer.status() == reqwest::StatusCode::FORBIDDEN)
+    }
+
     // ── Request helpers ──────────────────────────────────────────────
+
+    /// Send a read, waiting out the cloud connector's rate limit.
+    async fn send_read(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, Error> {
+        let sent = if self.platform == ControllerPlatform::Cloud {
+            Box::pin(crate::transport::send_patiently(request, true)).await
+        } else {
+            request.send().await
+        };
+        sent.map_err(|e| self.transport_error(e))
+    }
 
     /// Send a GET request and unwrap the session envelope.
     pub(crate) async fn get<T: DeserializeOwned>(&self, url: Url) -> Result<Vec<T>, Error> {
@@ -621,12 +656,7 @@ impl SessionClient {
     async fn get_once<T: DeserializeOwned>(&self, url: Url) -> Result<Vec<T>, Error> {
         debug!("GET {}", url);
 
-        let resp = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| self.transport_error(e))?;
+        let resp = self.send_read(self.http.get(url)).await?;
 
         self.parse_envelope(resp).await
     }
@@ -643,12 +673,7 @@ impl SessionClient {
     async fn get_raw_once(&self, url: Url) -> Result<serde_json::Value, Error> {
         debug!("GET (raw) {}", url);
 
-        let resp = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| self.transport_error(e))?;
+        let resp = self.send_read(self.http.get(url)).await?;
         let body = self.checked_raw_body(resp).await?;
         decode_raw_json(&body)
     }
@@ -723,10 +748,7 @@ impl SessionClient {
     ///
     /// The `path` is appended directly after `{base}{prefix}/`.
     pub async fn raw_get(&self, path: &str) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         self.get_raw(url).await
     }
 
@@ -746,10 +768,7 @@ impl SessionClient {
         path: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("POST (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.post(url).json(body));
@@ -774,10 +793,7 @@ impl SessionClient {
         path: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("PUT (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.put(url).json(body));
@@ -802,10 +818,7 @@ impl SessionClient {
         path: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("PATCH (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.patch(url).json(body));
@@ -822,10 +835,7 @@ impl SessionClient {
 
     /// One raw DELETE attempt; [`Self::raw_delete`] re-authenticates without replaying.
     async fn raw_delete_once(&self, path: &str) -> Result<(), Error> {
-        let prefix = self.platform.session_prefix().unwrap_or("");
-        let base = self.base_url.as_str().trim_end_matches('/');
-        let prefix = prefix.trim_end_matches('/');
-        let url = Url::parse(&format!("{base}{prefix}/{path}")).expect("invalid raw URL");
+        let url = self.raw_url(path)?;
         debug!("DELETE (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.delete(url));
@@ -844,6 +854,9 @@ impl SessionClient {
 
         if status == reqwest::StatusCode::UNAUTHORIZED {
             return Err(self.unauthorized_error());
+        }
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(rate_limited(resp.headers()));
         }
         if !status.is_success() {
             let body = resp.bytes().await.unwrap_or_default();
@@ -913,6 +926,9 @@ impl SessionClient {
 
         if status == reqwest::StatusCode::UNAUTHORIZED {
             return Err(self.unauthorized_error());
+        }
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(rate_limited(resp.headers()));
         }
 
         if status == reqwest::StatusCode::FORBIDDEN {

@@ -10,6 +10,12 @@ mod guest_access;
 #[path = "cli/doctor.rs"]
 mod doctor;
 
+#[path = "cli/protect.rs"]
+mod protect;
+
+#[path = "cli/all_sites.rs"]
+mod all_sites;
+
 #[path = "cli/acl.rs"]
 mod acl;
 

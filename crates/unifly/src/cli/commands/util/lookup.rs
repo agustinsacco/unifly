@@ -38,6 +38,11 @@ pub trait Lookup {
         None
     }
 
+    /// Whether `wanted` is the record's hardware address.
+    fn has_mac(&self, wanted: &MacAddress) -> bool {
+        self.mac() == Some(wanted)
+    }
+
     /// Whether `ip` is one of the record's network addresses.
     fn has_ip(&self, _ip: IpAddr) -> bool {
         false
@@ -130,7 +135,7 @@ fn matching<'a, T: Lookup>(records: &'a [Arc<T>], needle: &str) -> Vec<&'a Arc<T
     }
     match Shape::of(needle) {
         Shape::Ip(ip) => tier(&|record| record.has_ip(ip)),
-        Shape::Mac(mac) => tier(&|record| record.mac() == Some(&mac)),
+        Shape::Mac(mac) => tier(&|record| record.has_mac(&mac)),
         Shape::Name => {
             let name = needle.to_lowercase();
             tier(&|record| {

@@ -129,7 +129,7 @@ export UNIFI_URL="https://192.168.1.1"
 
 ### Client list missing traffic/hostname/VLAN columns
 
-Client details come from Session HTTP. A local API key usually provides them on UniFi OS. The cloud connector can't reach this API.
+Client details come from Session HTTP. A local API key usually provides them on UniFi OS. The cloud connector proxies it as well.
 
 If a classic controller rejects the key for Session HTTP, use `unifly config init` to create a direct Username/Password or Hybrid profile. If a Hybrid profile shows a session login warning, check the password and [MFA settings](#mfa-totp). The API key can still return basic device and client lists when login fails.
 
@@ -196,7 +196,7 @@ Re-run the guided setup. It validates the API key against the fleet API, lists t
 unifly config cloud-setup
 ```
 
-Session-only commands (`events watch`, `stats`, Wi-Fi observability, admin) fail in cloud mode with exit code 5; they need direct controller access. See [Cloud & Site Manager](@/guide/cloud.md) for the full boundary.
+`events watch` does not work in cloud mode; it needs direct controller access. Other Session commands need a key whose grant covers the private API, which `unifly cloud whoami` shows. See [Cloud & Site Manager](@/guide/cloud.md) for the full boundary.
 
 ## TUI Issues
 

@@ -54,7 +54,7 @@ pub(super) fn convert_health_summaries(raw: Vec<serde_json::Value>) -> Vec<Healt
 }
 
 /// Build a [`TransportConfig`] from the controller configuration.
-pub(super) fn build_transport(config: &ControllerConfig) -> TransportConfig {
+pub(crate) fn build_transport(config: &ControllerConfig) -> TransportConfig {
     TransportConfig {
         tls: tls_to_transport(&config.tls),
         timeout: config.timeout,

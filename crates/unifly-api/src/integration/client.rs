@@ -6,8 +6,7 @@
 use std::future::Future;
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, HeaderValue};
-use secrecy::ExposeSecret;
+use crate::transport::api_key_headers;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::debug;
@@ -53,7 +52,7 @@ struct Refusal {
 
 /// The refusal in an answer that has a success status: the API's own error,
 /// or the `{"error":{"code":N,"message":"..."}}` UniFi OS puts around some.
-fn refusal(body: &str) -> Option<Error> {
+pub(crate) fn refusal(body: &str) -> Option<Error> {
     // Serde would read an array as the struct too, field by field.
     if !body.trim_start().starts_with('{') {
         return None;
@@ -122,15 +121,7 @@ impl IntegrationClient {
         transport: &crate::TransportConfig,
         platform: crate::ControllerPlatform,
     ) -> Result<Self, Error> {
-        let mut headers = HeaderMap::new();
-        let mut key_value =
-            HeaderValue::from_str(api_key.expose_secret()).map_err(|e| Error::Authentication {
-                message: format!("invalid API key header value: {e}"),
-            })?;
-        key_value.set_sensitive(true);
-        headers.insert("X-API-KEY", key_value);
-
-        let http = transport.build_client_with_headers(headers)?;
+        let http = transport.build_client_with_headers(api_key_headers(api_key)?)?;
         let base_url = Self::normalize_base_url(base_url, platform)?;
         let cloud_host_id = Self::extract_cloud_host_id(&base_url, platform);
 
@@ -198,26 +189,6 @@ impl IntegrationClient {
         None
     }
 
-    fn parse_retry_after(value: &str) -> Option<u64> {
-        let trimmed = value.trim();
-        let numeric = trimmed.strip_suffix('s').unwrap_or(trimmed);
-        if let Ok(seconds) = numeric.parse::<u64>() {
-            return Some(seconds);
-        }
-
-        let (whole, fractional) = numeric.split_once('.')?;
-        let whole = whole.parse::<u64>().ok()?;
-        let has_fraction = fractional.chars().any(|ch| ch != '0');
-        Some(whole + u64::from(has_fraction))
-    }
-
-    fn retry_after_secs(resp: &reqwest::Response) -> Option<u64> {
-        resp.headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(Self::parse_retry_after)
-    }
-
     // ── URL builder ──────────────────────────────────────────────────
 
     /// Join a relative path (e.g. `"v1/sites"`) onto the base URL.
@@ -231,10 +202,12 @@ impl IntegrationClient {
     // ── HTTP verbs ───────────────────────────────────────────────────
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, Error> {
-        request
-            .send()
-            .await
-            .map_err(|error| Error::from_transport(error, self.timeout))
+        let sent = if self.platform == crate::ControllerPlatform::Cloud {
+            Box::pin(crate::transport::send_patiently(request, false)).await
+        } else {
+            request.send().await
+        };
+        sent.map_err(|error| Error::from_transport(error, self.timeout))
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
@@ -372,7 +345,7 @@ impl IntegrationClient {
 
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             return Error::RateLimited {
-                retry_after_secs: Self::retry_after_secs(&resp).unwrap_or(5),
+                retry_after_secs: crate::transport::retry_after_secs(resp.headers()).unwrap_or(5),
             };
         }
 
