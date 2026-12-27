@@ -346,8 +346,17 @@ fn explain_credentials(err: CliError, global: &GlobalOpts) -> CliError {
             let Some(profile) = cfg.profiles.get(&name) else {
                 return err;
             };
+            // A variable that is set wins over the file, so the file is not
+            // what was rejected.
+            let from_variable = profile
+                .api_key_env
+                .as_ref()
+                .is_some_and(|variable| std::env::var_os(variable).is_some());
             let source = match &profile.api_key_file {
-                Some(file) if matches!(profile.auth_mode.as_str(), "integration" | "cloud") => {
+                Some(file)
+                    if !from_variable
+                        && matches!(profile.auth_mode.as_str(), "integration" | "cloud") =>
+                {
                     CredentialSource::KeyFile(file)
                 }
                 _ => CredentialSource::Profile(&name),

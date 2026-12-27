@@ -665,7 +665,9 @@ All credentials flow through `secrecy::SecretString`. Do not:
 `password`) is set in a profile's TOML config and a corresponding
 keyring entry exists, the explicit config value wins. This is the
 opposite of the older behavior; see PR #22 (`config/mod.rs` resolve
-paths). Treat this as the contract for any code that reaches into
+paths). An API key comes from `api_key_env` when that variable is set, then
+`api_key_file`, then `api_key`, then the keyring. A key file that cannot be
+used is an error and never falls through to another key. Treat this as the contract for any code that reaches into
 config when materializing `AuthCredentials`.
 
 ### Dependencies

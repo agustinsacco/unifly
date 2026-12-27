@@ -485,6 +485,20 @@ async fn a_saved_key_file_serves_every_client_and_survives_edits() {
         stderr(&output)
     );
 
+    // A rejected key from a variable says nothing about the file.
+    let edit = ["config", "set", "api_key_env", "UNIFLY_TEST_KEY"];
+    assert!(run(None, &edit).status.success());
+    let mut command = unifly_cmd_in(lab.home.path());
+    no_keyring(&mut command, lab.home.path());
+    command.env("UNIFLY_TEST_KEY", "wrong-key");
+    let output = lab.check(command.args(["cloud", "hosts"]));
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        !stderr(&output).contains("manager.key"),
+        "{}",
+        stderr(&output)
+    );
+
     lab.write_key(KEY, 0o640);
     let output = run(None, &["cloud", "hosts"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
