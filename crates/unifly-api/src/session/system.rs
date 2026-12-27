@@ -40,7 +40,7 @@ impl SessionClient {
     pub async fn list_backups(&self) -> Result<Vec<serde_json::Value>, Error> {
         let url = self.site_url("cmd/backup");
         debug!("listing backups");
-        self.post(url, &json!({ "cmd": "list-backups" })).await
+        self.post_read(url, &json!({ "cmd": "list-backups" })).await
     }
 
     /// Delete a backup file from the controller.

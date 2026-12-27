@@ -97,6 +97,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The third argument to `login` is a TOTP code for accounts with MFA. On UniFi OS an API key also works for these HTTP routes; the `Controller` sets that up for you.
 
+## Protect Client
+
+`ProtectClient` reads and changes UniFi Protect devices, and works when the Network application is down. It takes the same `ControllerConfig` as `Controller` and needs an API key, local or Site Manager:
+
+```rust
+use secrecy::SecretString;
+use unifly_api::{
+    AuthCredentials, ControllerConfig, ProtectClient, ProtectDeviceKind, SnapshotOptions,
+};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = ProtectClient::from_config(&ControllerConfig {
+        url: "https://192.168.1.1".parse()?,
+        auth: AuthCredentials::ApiKey(SecretString::from("your-api-key")),
+        ..Default::default()
+    })?;
+
+    for camera in client.list(ProtectDeviceKind::Camera).await? {
+        let image = client.snapshot(&camera.id, SnapshotOptions::default()).await?;
+        println!("{}: {} bytes", camera.display_name(), image.len());
+    }
+    Ok(())
+}
+```
+
 ## High-Level Controller
 
 `Controller` manages both APIs, background refresh, WebSocket events, and data merging:
@@ -237,6 +263,10 @@ end
 ## Migrating
 
 Each section covers the breaking changes of one release. Work through every one between your version and the one you are moving to.
+
+### Unreleased
+
+- Clients that carry an API key follow no redirects, including one from `TransportConfig::build_client_with_headers`. Use the address the error names. `build_client` follows redirects on the same host only.
 
 ### To 0.18
 

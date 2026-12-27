@@ -244,7 +244,8 @@ impl SiteManagerClient {
 
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             return Error::RateLimited {
-                retry_after_secs: retry_after_secs(&response).unwrap_or(5),
+                retry_after_secs: crate::transport::retry_after_secs(response.headers())
+                    .unwrap_or(5),
             };
         }
 
@@ -314,25 +315,4 @@ where
 {
     serde_json::from_value(item.clone())
         .map_err(|error| Error::undecodable(&error, item.to_string().as_bytes()))
-}
-
-fn retry_after_secs(response: &reqwest::Response) -> Option<u64> {
-    response
-        .headers()
-        .get(reqwest::header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(parse_retry_after)
-}
-
-fn parse_retry_after(value: &str) -> Option<u64> {
-    let trimmed = value.trim();
-    let numeric = trimmed.strip_suffix('s').unwrap_or(trimmed);
-    if let Ok(seconds) = numeric.parse::<u64>() {
-        return Some(seconds);
-    }
-
-    let (whole, fractional) = numeric.split_once('.')?;
-    let whole = whole.parse::<u64>().ok()?;
-    let has_fraction = fractional.chars().any(|ch| ch != '0');
-    Some(whole + u64::from(has_fraction))
 }

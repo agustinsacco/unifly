@@ -14,12 +14,8 @@ pub async fn handle(
     let body: Option<serde_json::Value> = args
         .data
         .as_deref()
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|e| CliError::Validation {
-            field: "data".into(),
-            reason: format!("invalid JSON: {e}"),
-        })?;
+        .map(super::util::parse_json_flag)
+        .transpose()?;
 
     let result = match args.method {
         ApiMethod::Get => controller.raw_get(&args.path).await?,

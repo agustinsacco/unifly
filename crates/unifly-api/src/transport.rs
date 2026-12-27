@@ -137,9 +137,8 @@ fn stay_on_host() -> redirect::Policy {
 
 /// How long a throttled read waits in total before it gives up. The cloud
 /// connector counts requests over a rolling minute, so this outlasts a burst.
+/// A `Retry-After` that does not fit is reported instead of waited for.
 const THROTTLE_PATIENCE: Duration = Duration::from_secs(60);
-/// A longer `Retry-After` is an outage to report, not a pause to sit through.
-const LONGEST_PAUSE: u64 = 10;
 
 /// Send a read through the cloud connector, which allows each console 100
 /// requests a minute. A throttled read waits as long as it is told to and
@@ -164,7 +163,7 @@ pub(crate) async fn send_patiently(
             return Ok(response);
         }
         let pause = retry_after_secs(response.headers()).unwrap_or(5).max(1);
-        if pause > LONGEST_PAUSE || waited >= THROTTLE_PATIENCE {
+        if waited.saturating_add(Duration::from_secs(pause)) > THROTTLE_PATIENCE {
             return Ok(response);
         }
         tracing::warn!("Site Manager is limiting requests to this console; waiting {pause}s");
@@ -177,7 +176,8 @@ pub(crate) async fn send_patiently(
 /// The seconds in a `Retry-After` header, such as `5` or `2.345s`, rounded up.
 pub(crate) fn retry_after_secs(headers: &reqwest::header::HeaderMap) -> Option<u64> {
     let value = headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?;
-    let value = value.trim().trim_end_matches('s');
+    let value = value.trim();
+    let value = value.strip_suffix('s').unwrap_or(value);
     let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
     let rounds_up = fraction.chars().any(|digit| digit != '0');
     Some(whole.parse::<u64>().ok()? + u64::from(rounds_up))

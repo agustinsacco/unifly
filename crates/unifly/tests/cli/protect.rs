@@ -164,3 +164,42 @@ async fn a_redirect_is_reported_and_not_followed() {
     let reached = elsewhere.received_requests().await.expect("requests");
     assert!(reached.is_empty());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_snapshot_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let server = console().await;
+    let dir = tempfile::tempdir().unwrap();
+    mock_cmd(&server)
+        .args(["protect", "cameras", "snapshot", "c1", "--out"])
+        .arg(dir.path())
+        .assert()
+        .success();
+    let file = std::fs::read_dir(dir.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let mode = file.metadata().unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[tokio::test]
+async fn a_refusal_with_a_success_status_is_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({"error": {"code": 403, "message": "alarm is managed elsewhere"}}),
+        ))
+        .mount(&server)
+        .await;
+    let output = mock_cmd(&server)
+        .args(["--yes", "protect", "arm", "enable"])
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(errors.contains("alarm is managed elsewhere"), "{errors}");
+}

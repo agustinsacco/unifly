@@ -128,14 +128,14 @@ async fn refusals_keep_what_the_console_said() {
 
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "17"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "77"))
         .mount(&server)
         .await;
     let error = cloud(&server).info().await.unwrap_err();
     assert!(matches!(
         error,
         Error::RateLimited {
-            retry_after_secs: 17
+            retry_after_secs: 77
         }
     ));
 }

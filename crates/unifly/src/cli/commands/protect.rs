@@ -9,10 +9,9 @@ use std::sync::Arc;
 use reqwest::Method;
 use serde_json::{Value, json};
 use tabled::Tabled;
-use unifly_api::{
-    CoreError, MacAddress, ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions,
-};
+use unifly_api::{MacAddress, ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions};
 
+use super::cloud::api_error;
 use super::util::{self, lookup::Lookup};
 use crate::cli::args::{
     ApiMethod, GlobalOpts, ListArgs, ProtectApiArgs, ProtectArgs, ProtectArmCommand,
@@ -193,7 +192,11 @@ async fn raw(
     args: ProtectApiArgs,
     global: &GlobalOpts,
 ) -> Result<(), CliError> {
-    let body = args.data.as_deref().map(parse_json).transpose()?;
+    let body = args
+        .data
+        .as_deref()
+        .map(util::parse_json_flag)
+        .transpose()?;
     let method = match args.method {
         ApiMethod::Get => Method::GET,
         ApiMethod::Post => Method::POST,
@@ -350,7 +353,7 @@ async fn update(
     global: &GlobalOpts,
 ) -> Result<(), CliError> {
     let body = match (&patch.data, &patch.from_file) {
-        (Some(data), _) => parse_json(data)?,
+        (Some(data), _) => util::parse_json_flag(data)?,
         (None, Some(file)) => util::read_json_file(file)?,
         (None, None) => Value::Null,
     };
@@ -381,11 +384,11 @@ fn save_snapshot(
     }
     let taken = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%SZ");
     let default_name = format!("{}-{taken}.jpg", file_stem(camera.display_name()));
-    let mut file = out.unwrap_or_else(|| PathBuf::from(&default_name));
-    if file.is_dir() {
-        file = file.join(&default_name);
-    }
-    std::fs::write(&file, image).map_err(|error| {
+    let (file, named_by_us) = match out {
+        Some(file) if !file.is_dir() => (file, false),
+        directory => (directory.unwrap_or_default().join(&default_name), true),
+    };
+    write_private(&file, image, named_by_us).map_err(|error| {
         std::io::Error::new(
             error.kind(),
             format!("cannot write {}: {error}", file.display()),
@@ -406,6 +409,23 @@ fn save_snapshot(
     );
     output::print_output(&rendered, global.quiet)?;
     Ok(())
+}
+
+/// Write a picture that only the current user can open. A name the user did
+/// not choose never replaces a file.
+fn write_private(file: &Path, image: &[u8], new_only: bool) -> std::io::Result<()> {
+    use std::io::Write as _;
+
+    let mut options = std::fs::File::options();
+    options.write(true);
+    if new_only {
+        options.create_new(true);
+    } else {
+        options.create(true).truncate(true);
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(file)?.write_all(image)
 }
 
 /// A camera name as a file name: whatever could be a separator or needs
@@ -433,21 +453,10 @@ fn file_stem(name: &str) -> String {
     }
 }
 
-fn parse_json(text: &str) -> Result<Value, CliError> {
-    serde_json::from_str(text).map_err(|error| CliError::Validation {
-        field: "data".into(),
-        reason: format!("invalid JSON: {error}"),
-    })
-}
-
 fn done(message: &str, global: &GlobalOpts) {
     if !global.quiet {
         eprintln!("✓ {message}");
     }
-}
-
-fn api_error(error: unifly_api::Error) -> CliError {
-    CliError::from(CoreError::from(error))
 }
 
 #[cfg(test)]

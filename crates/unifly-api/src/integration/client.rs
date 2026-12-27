@@ -52,7 +52,7 @@ struct Refusal {
 
 /// The refusal in an answer that has a success status: the API's own error,
 /// or the `{"error":{"code":N,"message":"..."}}` UniFi OS puts around some.
-fn refusal(body: &str) -> Option<Error> {
+pub(crate) fn refusal(body: &str) -> Option<Error> {
     // Serde would read an array as the struct too, field by field.
     if !body.trim_start().starts_with('{') {
         return None;

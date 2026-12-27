@@ -115,7 +115,7 @@ The live event WebSocket is not proxied, so `events watch` needs a direct `sessi
 
 ## Request Limit
 
-Site Manager allows each console 100 requests a minute. Commands that load the full inventory send about 20, plus one for each network and device. When a console reaches the limit, unifly prints a warning, waits up to a minute, and continues the read. File downloads do not wait. It never sends a write again: run that command again yourself.
+Site Manager allows each console 100 requests a minute. Commands that load the full inventory send about 20, plus one for each network and device. When a console reaches the limit, unifly prints a warning, waits, and continues the read. It gives up after a minute, or at once when the console asks for a longer wait. File downloads do not wait. It never sends a write again: run that command again yourself.
 
 ## Next Steps
 

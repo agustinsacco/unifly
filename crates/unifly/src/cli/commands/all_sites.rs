@@ -113,15 +113,20 @@ where
         answers.push((console, result, printed));
     }
 
+    let labels: Vec<String> = answers
+        .iter()
+        .map(|(console, ..)| label(console, answers.iter().map(|(other, ..)| other)))
+        .collect();
     let failed: Vec<String> = answers
         .iter()
-        .filter_map(|(console, result, _)| {
+        .zip(&labels)
+        .filter_map(|((_, result, _), label)| {
             let error = result.as_ref().err()?;
-            Some(format!("{}: {error}", console.name))
+            Some(format!("{label}: {error}"))
         })
         .collect();
     let total = answers.len();
-    let rendered = render(answers, global);
+    let rendered = render(answers, &labels, global);
     output::print_output(&rendered, global.quiet)?;
 
     if failed.is_empty() {
@@ -138,6 +143,15 @@ where
     })
 }
 
+/// A console's name, with its ID when another console has the same name.
+fn label<'a>(console: &Console, all: impl Iterator<Item = &'a Console>) -> String {
+    if all.filter(|other| other.name == console.name).count() > 1 {
+        format!("{} ({})", console.name, console.id)
+    } else {
+        console.name.clone()
+    }
+}
+
 /// JSON and YAML runs are collected as JSON, then printed as one document.
 fn is_structured(format: &OutputFormat) -> bool {
     matches!(
@@ -148,7 +162,11 @@ fn is_structured(format: &OutputFormat) -> bool {
 
 /// Every console's answer in one text: a heading each, one document, or
 /// lines that start with the console ID.
-fn render(answers: Vec<(Console, Result<(), CliError>, String)>, global: &GlobalOpts) -> String {
+fn render(
+    answers: Vec<(Console, Result<(), CliError>, String)>,
+    labels: &[String],
+    global: &GlobalOpts,
+) -> String {
     if is_structured(&global.output) {
         let answers: Vec<Answer> = answers
             .into_iter()
@@ -181,12 +199,13 @@ fn render(answers: Vec<(Console, Result<(), CliError>, String)>, global: &Global
         let painter = output::Painter::new(global);
         answers
             .iter()
-            .map(|(console, result, printed)| {
+            .zip(labels)
+            .map(|((_, result, printed), label)| {
                 let body = match result {
                     Ok(()) => printed.trim_end().to_owned(),
                     Err(error) => painter.error(&format!("failed: {error}")),
                 };
-                format!("{}\n{body}", painter.keyword(&console.name))
+                format!("{}\n{body}", painter.keyword(label))
             })
             .collect::<Vec<_>>()
             .join("\n\n")

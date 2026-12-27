@@ -190,6 +190,7 @@ impl ProtectClient {
     ) -> Result<Vec<u8>, Error> {
         let url = url_below(self.base_url.as_str(), path.trim_start_matches('/'))?;
         debug!("{method} {url}");
+        let writes = method != Method::GET;
         let mut request = self.http.request(method, url);
         if let Some(body) = body {
             request = request.json(body);
@@ -205,6 +206,14 @@ impl ProtectClient {
         let retry_after = retry_after_secs(response.headers());
         let bytes = response.bytes().await.map_err(transport)?;
         if status.is_success() {
+            // UniFi OS can wrap a refusal in a 200. A change must not look
+            // made when it was not.
+            if writes
+                && let Some(error) =
+                    crate::integration::client::refusal(&String::from_utf8_lossy(&bytes))
+            {
+                return Err(error);
+            }
             return Ok(bytes.into());
         }
         Err(self.refused(status, retry_after, &bytes))

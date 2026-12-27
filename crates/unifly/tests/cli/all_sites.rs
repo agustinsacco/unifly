@@ -236,3 +236,66 @@ async fn a_raw_path_stays_on_the_selected_console() {
         assert_eq!(request.method, "GET", "{}", request.url);
     }
 }
+
+#[tokio::test]
+async fn consoles_that_share_a_name_are_told_apart_by_id() {
+    let server = fleet().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/hosts"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": [
+            {"id": "home", "name": "Router"}, {"id": "cottage", "name": "Router"},
+        ]})))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    camera(&server, "home").await;
+    let home = tempfile::tempdir().expect("home");
+    let output = cloud_cmd(&server, &home)
+        .args(["--all-sites", "protect", "cameras", "list"])
+        .output()
+        .expect("unifly runs");
+    let table = String::from_utf8_lossy(&output.stdout);
+    assert!(table.contains("Router (home)"), "{table}");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(errors.contains("Router (cottage)"), "{errors}");
+}
+
+/// Listing backups is a POST that changes nothing, so it waits its turn.
+#[tokio::test]
+async fn a_throttled_backup_list_is_read_again() {
+    let server = fleet().await;
+    let route = connector("home", "network/api/s/default/cmd/backup");
+    Mock::given(method("POST"))
+        .and(path(&route))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "1"))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(&route))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"meta": {"rc": "ok"}, "data": [{"filename": "a.unf"}]})),
+        )
+        .mount(&server)
+        .await;
+    let home = tempfile::tempdir().expect("home");
+    let output = cloud_cmd(&server, &home)
+        .args([
+            "--host-id",
+            "home",
+            "system",
+            "backup",
+            "list",
+            "-o",
+            "json",
+        ])
+        .output()
+        .expect("unifly runs");
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && printed.contains("a.unf"),
+        "{output:?}"
+    );
+}

@@ -22,6 +22,14 @@ pub fn confirm(message: &str, yes_flag: bool) -> Result<bool, CliError> {
     Ok(confirmed)
 }
 
+/// The JSON a `--data` flag holds.
+pub fn parse_json_flag(text: &str) -> Result<serde_json::Value, CliError> {
+    serde_json::from_str(text).map_err(|error| CliError::Validation {
+        field: "data".into(),
+        reason: format!("invalid JSON: {error}"),
+    })
+}
+
 pub fn read_json_file(path: &Path) -> Result<serde_json::Value, CliError> {
     // The system's message names no file, and a script may pass several.
     let unreadable = |error: std::io::Error| {
