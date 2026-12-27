@@ -17,6 +17,8 @@ use crate::cli::args::{CloudSetupArgs, Command, ConfigCommand, GlobalOpts, Outpu
 use crate::cli::commands::cloud;
 use crate::cli::error::{CliError, shell_quote};
 use crate::cli::output;
+use crate::cli::terminal_text::printable;
+use crate::config::note_secret;
 use crate::config::{
     Config, OsKeyring, Profile, SecretStore, api_key_keyring_key, config_path, key_file,
     load_config, load_config_from, save_config_to,
@@ -215,6 +217,7 @@ fn read_key(args: &CloudSetupArgs) -> Result<(KeySource, SecretString), CliError
         let path = key_file::resolve_against(typed, &here);
         let path = std::path::absolute(&path).unwrap_or(path);
         let key = key_file::read(&path).map_err(|reason| invalid("key-file", reason))?;
+        note_secret(&key);
         return Ok((KeySource::File(path), key));
     }
     let stdin = std::io::stdin();
@@ -226,7 +229,24 @@ fn read_key(args: &CloudSetupArgs) -> Result<(KeySource, SecretString), CliError
     }
     let key = key_file::read_key(stdin.lock())
         .map_err(|problem| invalid("key-stdin", format!("standard input {problem}")))?;
+    note_secret(&key);
     Ok((KeySource::Keyring, key))
+}
+
+/// Refuse a setup by flags whose server is only named by `UNIFI_URL`. That is
+/// often a console's address, and the Site Manager key must not go there.
+pub fn refuse_server_from_environment(controller: &str) -> Result<(), CliError> {
+    if controller.trim().trim_end_matches('/') == crate::config::DEFAULT_CLOUD_CONTROLLER_URL {
+        return Ok(());
+    }
+    Err(invalid(
+        "UNIFI_URL",
+        format!(
+            "this setup would send the Site Manager key to {}. Nothing was sent. Unset \
+             UNIFI_URL, or name that server with --controller if you mean it",
+            printable(controller)
+        ),
+    ))
 }
 
 /// Split each `CONSOLE=NAME` at its last `=`, which no profile name holds.
@@ -255,19 +275,6 @@ fn parse_names(pairs: &[String]) -> Result<Vec<(&str, &str)>, CliError> {
                 "name",
                 format!("expected CONSOLE=NAME, got '{}'", printable(pair)),
             )),
-        })
-        .collect()
-}
-
-/// `text` without the characters that can move a cursor, reorder a line, or
-/// hide: console names come from whoever named the console.
-fn printable(text: &str) -> String {
-    text.chars()
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(c,
-                    '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                    | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
         })
         .collect()
 }

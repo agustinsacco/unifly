@@ -193,12 +193,26 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
             } else {
                 store_profile_secrets(&profile_name, &prof.auth_mode)?;
             }
-            if let Some(file) = &prof.api_key_file
-                && !matches!(prof.auth_mode.as_str(), "session" | "legacy")
+            let uses_key = !matches!(prof.auth_mode.as_str(), "session" | "legacy");
+            let key_source = if let Some(variable) = &prof.api_key_env
+                && std::env::var_os(variable).is_some()
+            {
+                Some(format!("the variable {variable}"))
+            } else if let Some(file) = &prof.api_key_file {
+                Some(file.display().to_string())
+            } else {
+                prof.api_key.as_ref().map(|_| "config.toml".to_owned())
+            };
+            if let Some(source) = key_source.filter(|_| uses_key) {
+                eprintln!(
+                    "note: this profile reads its API key from {source}, not from the keyring"
+                );
+            }
+            if prof.password.is_some()
+                && !matches!(prof.auth_mode.as_str(), "integration" | "cloud")
             {
                 eprintln!(
-                    "note: this profile reads its API key from {}, not from the keyring",
-                    file.display()
+                    "note: this profile reads its password from config.toml, not from the keyring"
                 );
             }
             Ok(())

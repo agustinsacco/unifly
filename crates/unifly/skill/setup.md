@@ -31,6 +31,8 @@ First check what is there: `unifly config profiles` and `unifly doctor`.
      --default home -o json
    ```
 
+   If this refuses `UNIFI_URL`, unset it: that address would get the key.
+
 4. Run every command in `next_steps`. A `doctor` status of `ok` is done.
 
 The config holds the path, not the key. Use `--console ID_OR_NAME` in place of

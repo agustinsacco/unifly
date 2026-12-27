@@ -22,7 +22,7 @@ use figment::{
     Figment,
     providers::{Format, Serialized, Toml},
 };
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -818,6 +818,36 @@ impl SecretStore for OsKeyring {
 /// key file that cannot be used is an error: another key must not quietly
 /// stand in for it.
 pub fn resolve_api_key(profile: &Profile, profile_name: &str) -> Result<SecretString, ConfigError> {
+    find_api_key(profile, profile_name).inspect(note_secret)
+}
+
+/// Secrets read for a connection, so that no error can repeat one.
+static SECRETS_IN_USE: std::sync::Mutex<Vec<SecretString>> = std::sync::Mutex::new(Vec::new());
+
+/// Keep `secret` out of the errors this process prints.
+pub fn note_secret(secret: &SecretString) {
+    if let Ok(mut known) = SECRETS_IN_USE.lock()
+        && !known
+            .iter()
+            .any(|other| other.expose_secret() == secret.expose_secret())
+    {
+        known.push(secret.clone());
+    }
+}
+
+pub(crate) fn secrets_in_use() -> Vec<String> {
+    SECRETS_IN_USE.lock().map_or_else(
+        |_| Vec::new(),
+        |known| {
+            known
+                .iter()
+                .map(|secret| secret.expose_secret().to_owned())
+                .collect()
+        },
+    )
+}
+
+fn find_api_key(profile: &Profile, profile_name: &str) -> Result<SecretString, ConfigError> {
     // 1. Profile's api_key_env → env var lookup
     if let Some(ref env_name) = profile.api_key_env
         && let Ok(val) = std::env::var(env_name)
@@ -888,6 +918,13 @@ pub fn resolve_host_id(profile: &Profile) -> Result<String, ConfigError> {
 /// `password = "..."` in config.toml is not silently overridden by a stale
 /// keyring entry.
 pub fn resolve_session_credentials(
+    profile: &Profile,
+    profile_name: &str,
+) -> Result<(String, SecretString), ConfigError> {
+    find_session_credentials(profile, profile_name).inspect(|(_, password)| note_secret(password))
+}
+
+fn find_session_credentials(
     profile: &Profile,
     profile_name: &str,
 ) -> Result<(String, SecretString), ConfigError> {

@@ -10,6 +10,7 @@ use unifly::cli::args::{Cli, Command, ConfigCommand, EventsCommand, GlobalOpts};
 use unifly::cli::contract::{self, Effect};
 use unifly::cli::demo_fleet::{self, DemoSwitch};
 use unifly::cli::error::{CliError, CredentialSource};
+use unifly::cli::terminal_text::colors_only;
 use unifly::cli::{commands, json_error, notes, read_only, updates};
 use unifly::config::resolve;
 
@@ -55,6 +56,15 @@ fn main() {
     };
 
     let ready = apply_output_defaults(&mut cli, &unset);
+    let ready = ready.and_then(|()| match &cli.global.controller {
+        Some(url)
+            if matches.value_source("controller") == Some(ValueSource::EnvVariable)
+                && commands::config_cmd::is_unattended_setup(&cli.command) =>
+        {
+            commands::config_cmd::refuse_server_from_environment(url)
+        }
+        _ => Ok(()),
+    });
     hold_notes(&cli);
     let format = cli.global.output.clone();
     if let Err(err) = ready.and_then(|()| runtime.block_on(run(cli, &command_path, effect))) {
@@ -65,7 +75,10 @@ fn main() {
             let object = json_error::render(&err, effect, &format);
             writeln!(std::io::stderr(), "{object}")
         } else {
-            writeln!(std::io::stderr(), "{:?}", miette::Report::new(err))
+            let read_first = json_error::read_first(&err, effect).unwrap_or_default();
+            let report = format!("{:?}", miette::Report::new(err));
+            let report = json_error::conceal(&colors_only(&report));
+            writeln!(std::io::stderr(), "{report}{read_first}")
         };
         std::process::exit(code);
     }

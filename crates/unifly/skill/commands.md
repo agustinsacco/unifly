@@ -161,6 +161,11 @@ policy, its default verdict is unknown: say so rather than assume one.
   `--allow-return-traffic true`.
 - Output describes a filter by `kind`; file payloads use `type`. The two shapes
   are not interchangeable.
+- `policies update` has no flags for the action or the on/off state. Change the
+  action with `-F` and a file such as `{"action": "Block"}`, which `--dry-run`
+  previews. Switch a policy off with `patch --enabled false`, which has no preview.
+- A new policy can land after one that already allows the traffic, and then does
+  nothing. Check with `reorder --get`, or change the existing policy.
 - On update, the address and port flags change only what you name. A full
   `source_filter` or `destination_filter` in a file replaces that side.
 - `policies patch` changes logging and flow reporting. `patch --enabled` rewrites

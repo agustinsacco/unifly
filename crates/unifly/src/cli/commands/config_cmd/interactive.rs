@@ -862,15 +862,18 @@ pub(super) fn store_piped_secrets(profile_name: &str, auth_mode: &str) -> Result
     let mut piped = String::new();
     stdin
         .lock()
-        .take(crate::config::key_file::MAX_KEY_BYTES)
+        .take(crate::config::key_file::MAX_KEY_BYTES + 1)
         .read_to_string(&mut piped)
         .map_err(|_| invalid("standard input is not text"))?;
+    if u64::try_from(piped.len()).unwrap_or(u64::MAX) > crate::config::key_file::MAX_KEY_BYTES {
+        return Err(invalid("standard input is too long for a secret"));
+    }
     piped_secrets(&piped, profile_name, auth_mode)
         .ok_or_else(|| {
             invalid(if auth_mode == "hybrid" {
                 "a hybrid profile takes two lines: the API key, then the password"
             } else {
-                "expected one line that holds the secret"
+                "expected one line that holds the secret. An API key has no spaces"
             })
         })?
         .commit(&crate::config::OsKeyring, || Ok(()))?;
@@ -893,6 +896,10 @@ fn piped_secrets(piped: &str, profile_name: &str, auth_mode: &str) -> Option<Pen
     };
     let lines: Vec<&str> = piped.lines().collect();
     if lines.len() != entries.len() || lines.iter().any(|line| line.trim().is_empty()) {
+        return None;
+    }
+    let holds_key = !matches!(auth_mode, "session" | "legacy");
+    if holds_key && crate::config::key_file::read_key(lines[0].as_bytes()).is_err() {
         return None;
     }
     let mut secrets = PendingSecrets::default();
@@ -1014,6 +1021,7 @@ mod tests {
             ("cloud", ""),
             ("cloud", "\n"),
             ("cloud", "key\nother\n"),
+            ("cloud", "two words\n"),
             ("hybrid", "key\n"),
             ("hybrid", "key\n\n"),
         ] {

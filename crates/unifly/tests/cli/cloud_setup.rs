@@ -543,3 +543,54 @@ async fn a_saved_key_file_serves_every_client_and_survives_edits() {
     let report = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(report.contains("mode 600"), "{report}");
 }
+
+/// `UNIFI_URL` often holds a console's address, where this key must not go.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_only_the_environment_names_gets_no_key() {
+    let lab = Lab::new(two_consoles()).await;
+    let run = |url: &str| {
+        let mut command = unifly_cmd_in(lab.home.path());
+        no_keyring(&mut command, lab.home.path());
+        command
+            .env("UNIFI_URL", url)
+            .args(["config", "cloud-setup", "--all-consoles", "--dry-run"])
+            .arg("--key-file")
+            .arg(lab.key_path());
+        lab.check(&mut command)
+    };
+    let output = run(&lab.server.uri());
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("UNIFI_URL"), "{}", stderr(&output));
+    assert!(lab.server.received_requests().await.unwrap().is_empty());
+}
+
+/// A server that repeats the key it was sent does not get it printed, and
+/// text it sends cannot drive the terminal.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repeated_key_and_escapes_stay_out_of_errors() {
+    let lab = Lab::new(two_consoles()).await;
+    let server = MockServer::start().await;
+    Mock::given(path_regex("^/"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "message": format!("bad \u{1b}]52;c;aGk=\u{7}key {KEY}")
+        })))
+        .mount(&server)
+        .await;
+    for format in ["json", "table"] {
+        let mut command = unifly_cmd_in(lab.home.path());
+        no_keyring(&mut command, lab.home.path());
+        command
+            .args(["-o", format, "-c", &server.uri(), "config", "cloud-setup"])
+            .args(["--all-consoles", "--key-file"])
+            .arg(lab.key_path());
+        let output = command.output().expect("runs");
+        let text = stderr(&output);
+        assert!(!output.status.success());
+        assert!(text.contains("bad"), "{format}: {text}");
+        assert!(
+            !text.contains("]52;") && !text.contains('\u{7}'),
+            "{format}: {text:?}"
+        );
+        assert!(!text.contains(KEY), "{format}: {text}");
+    }
+}

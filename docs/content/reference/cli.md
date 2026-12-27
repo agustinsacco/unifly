@@ -220,7 +220,7 @@ unifly firewall audit
 unifly firewall audit --source-zone Hotspot --destination-zone Internal -o json
 ```
 
-The audit groups policies by zone pair and orders them by index. It flags disabled rules, missing order or zone information, filters it cannot interpret, and cross-zone allows with no endpoint filters. Review the policy details before changing a rule. Protocols, schedules and connection state can narrow a match. The audit cannot establish reachability or prove that a policy is unused.
+The audit groups policies by zone pair and orders them by index. It flags every enabled rule that lets new connections in from the internet, one open port included. It also flags disabled rules, missing order or zone information, filters it cannot interpret, and cross-zone allows with no endpoint filters. Review the policy details before changing a rule. Protocols, schedules and connection state can narrow a match. The audit cannot establish reachability or prove that a policy is unused.
 
 ### Policies
 

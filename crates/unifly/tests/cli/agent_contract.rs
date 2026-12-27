@@ -373,6 +373,8 @@ async fn a_write_that_timed_out_has_an_unknown_outcome_and_a_read_can_be_retried
         assert_eq!(error["exit_code"], 8, "{args:?}");
         assert_eq!(error["outcome"], "unknown", "{args:?}");
         assert_eq!(error["retryable"], false, "{args:?}");
+        let help = error["help"].as_str().unwrap();
+        assert!(help.contains("Read the current state"), "{help}");
     }
 
     Mock::given(method("GET"))

@@ -102,6 +102,10 @@ logs, look for blocked attempts with `events list --include-firewall`.
 ```bash
 unifly nat policies list --all -o json > nat.json
 unifly firewall audit --source-zone External -o json
+# Port forwards made in the UniFi app, which the NAT list lacks, and UPnP
+unifly api api/s/default/rest/portforward |
+  jq '.data[] | {name, enabled, proto, dst_port, fwd, fwd_port}'
+unifly settings get usg -o json | jq '.. | objects | select(has("upnp_enabled")) | .upnp_enabled'
 jq -r --slurpfile c clients.json '($c[0] | map(select(.ip) |
   {(.ip): (.name // .hostname // .mac)}) | add) as $host | .[] |
   select(.nat_type == "Destination") | [.enabled, .name, .protocol, .dst_port,
@@ -109,11 +113,15 @@ jq -r --slurpfile c clients.json '($c[0] | map(select(.ip) |
   $host[.translated_address // ""] // "not connected"] | @tsv' nat.json
 ```
 
+Read every enabled `Allow` in the audit, not only the ones with `findings`. The
+finding `allows new connections from the internet` marks each way in; system rules
+for VPN servers and IPv6 carry it too.
+
 An enabled forward needs a firewall policy that admits it, so report both halves.
 Add `vpn servers --all -o json` and `vpn remote-access list --all -o json`
 for VPN endpoints, and check inbound IPv6 for clients with public addresses. State
-what these reads do not cover: UPnP mappings, forwards the NAT list lacks, and
-tunnels that a host opens itself.
+what these reads do not cover: ports that UPnP has opened, if it is on, and tunnels
+that a host opens itself. A read that fails means unknown, not closed.
 
 ## Plan a switch port change
 

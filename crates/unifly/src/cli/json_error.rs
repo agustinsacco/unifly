@@ -11,6 +11,7 @@ use serde::Serialize;
 use super::args::{Cli, OutputFormat};
 use super::contract::{self, Effect};
 use super::error::{CliError, exit_code};
+use super::terminal_text::without_escapes;
 
 #[derive(Debug, Serialize)]
 struct Report {
@@ -62,11 +63,35 @@ fn describe(error: &CliError, effect: Effect, sent: bool, secrets: &[String]) ->
     Body {
         kind: kind(error),
         message: clean(&with_causes(error), secrets),
-        help: error.help().map(|help| clean(&help.to_string(), secrets)),
+        help: if outcome == Some(Outcome::Unknown) && is_transient(error) {
+            Some(READ_FIRST.into())
+        } else {
+            error.help().map(|help| clean(&help.to_string(), secrets))
+        },
         exit_code: error.exit_code(),
         retryable: is_transient(error) && outcome != Some(Outcome::Unknown),
         outcome,
     }
+}
+
+/// What to do after a change got no answer. The usual advice, to try again
+/// with more time, could make it twice.
+const READ_FIRST: &str =
+    "The change may have been made. Read the current state before you try again.";
+
+/// [`READ_FIRST`] for a report in text, when it applies.
+pub fn read_first(error: &CliError, effect: Effect) -> Option<&'static str> {
+    let sent = WRITE_SENT.load(Ordering::Acquire);
+    (effect == Effect::Console && sent && is_transient(error)).then_some(READ_FIRST)
+}
+
+/// `text` without the secrets this process knows.
+pub fn conceal(text: &str) -> String {
+    known_secrets(&std::env::args_os().collect::<Vec<_>>())
+        .iter()
+        .fold(text.to_owned(), |text, secret| {
+            text.replace(secret.as_str(), "***")
+        })
 }
 
 /// The last part of the diagnostic code: `unifi::not_found` is `not_found`.
@@ -192,6 +217,12 @@ fn write_out(body: Body, format: &OutputFormat) -> String {
 /// The output format `argv` names, else the one in `UNIFI_OUTPUT`. Clap
 /// returns no values with an error, so this reads the words itself.
 fn requested_format(argv: &[OsString], variable: Option<&OsStr>) -> Option<OutputFormat> {
+    // The short flags that take no value, which can stand in front of `o`.
+    let switches: Vec<char> = Cli::command()
+        .get_arguments()
+        .filter(|arg| arg.get_short() == Some('k') || !arg.get_action().takes_values())
+        .filter_map(clap::Arg::get_short)
+        .collect();
     let mut words = argv.iter().skip(1).map(|word| word.to_string_lossy());
     let mut named = None;
     while let Some(word) = words.next() {
@@ -207,7 +238,7 @@ fn requested_format(argv: &[OsString], variable: Option<&OsStr>) -> Option<Outpu
         {
             // `-o json`, `-ojson`, `-o=json`, and flags in front: `-qo json`.
             let value = cluster
-                .trim_start_matches(['q', 'v', 'y', 'a', 'k'])
+                .trim_start_matches(|flag| switches.contains(&flag))
                 .strip_prefix('o');
             match value {
                 Some("") => named = words.next().map(std::borrow::Cow::into_owned),
@@ -239,7 +270,7 @@ fn path_in(argv: &[OsString]) -> String {
 
 // ── What must not be printed ─────────────────────────────────────────
 
-/// Secrets this process was started with. No error is meant to repeat one;
+/// Secrets this process was started with, or has read for a connection. No error is meant to repeat one;
 /// this is what makes sure.
 fn known_secrets(argv: &[OsString]) -> Vec<String> {
     const FLAGS: [&str; 3] = ["--api-key", "--totp", "--passphrase"];
@@ -264,6 +295,7 @@ fn known_secrets(argv: &[OsString]) -> Vec<String> {
             found.extend(next());
         }
     }
+    found.extend(crate::config::secrets_in_use());
     // A shorter one would blank out ordinary words.
     found.retain(|secret| secret.chars().count() >= 4);
     found.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
@@ -277,45 +309,6 @@ fn clean(text: &str, secrets: &[String]) -> String {
         text = text.replace(secret.as_str(), "***");
     }
     text
-}
-
-/// Drop escape sequences whole, then every other control character but the
-/// line break and tab that lay out a message.
-fn without_escapes(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        let introducer = match c {
-            '\u{1b}' => chars.next(),
-            '\u{9b}' => Some('['),
-            '\u{9d}' => Some(']'),
-            _ => {
-                if !c.is_control() || matches!(c, '\n' | '\t') {
-                    out.push(c);
-                }
-                continue;
-            }
-        };
-        match introducer {
-            // Up to its final byte, or to the end of a line it cannot cross.
-            Some('[') => while chars.next_if(|c| matches!(c, ' '..='?')).is_some() {},
-            Some(']' | 'P' | 'X' | '^' | '_') => {
-                while let Some(c) = chars.next_if(|c| *c != '\n') {
-                    if matches!(c, '\u{7}' | '\u{9c}') {
-                        break;
-                    }
-                    if c == '\u{1b}' {
-                        chars.next_if_eq(&'\\');
-                        break;
-                    }
-                }
-                continue;
-            }
-            _ => continue,
-        }
-        chars.next_if(|c| matches!(c, '@'..='~'));
-    }
-    out
 }
 
 #[cfg(test)]

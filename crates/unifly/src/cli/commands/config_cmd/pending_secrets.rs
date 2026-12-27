@@ -95,10 +95,11 @@ fn roll_back(error: CliError, store: &dyn SecretStore, written: &[Written]) -> C
     if unrestored.is_empty() {
         error
     } else {
-        CliError::Validation {
-            field: "keyring".into(),
-            reason: format!("{error}, and {}", unrestored.join(", and ")),
-        }
+        // Not a validation error, which would mean that nothing changed.
+        CliError::Io(std::io::Error::other(format!(
+            "{error}, and {}",
+            unrestored.join(", and ")
+        )))
     }
 }
 

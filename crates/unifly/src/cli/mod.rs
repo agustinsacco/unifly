@@ -18,6 +18,7 @@ pub mod notes;
 pub mod output;
 pub mod read_only;
 pub mod skill;
+pub mod terminal_text;
 pub mod updates;
 
 pub use args::{Cli, Command, GlobalOpts, OutputFormat};

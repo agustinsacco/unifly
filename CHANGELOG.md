@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `firewall audit` flags every rule that allows new connections from the
+  internet, even for one port, and no longer flags rules that only let replies
+  through.
 - With `-o json`, a failure is one JSON object on stderr, with the exit code
   and, for changes, whether the request was sent.
 - Cloud profiles reach the Session API through the connector: statistics,

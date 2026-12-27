@@ -63,8 +63,7 @@ pub fn check(
     if guarded {
         return refuse(format!(
             "Read-only mode comes from `read_only = true` in profile '{name}'. Nothing was sent.\n\
-             Whoever owns the profile can turn it off: unifly -p {} config set read_only false",
-            super::error::shell_quote(&name)
+             Ask the owner of the profile before you turn it off."
         ));
     }
     Ok(())
