@@ -102,6 +102,10 @@ logs, look for blocked attempts with `events list --include-firewall`.
 ```bash
 unifly nat policies list --all -o json > nat.json
 unifly firewall audit --source-zone External -o json
+# Port forwards made in the UniFi app, which the NAT list lacks, and UPnP
+unifly api api/s/default/rest/portforward |
+  jq '.data[] | {name, enabled, proto, dst_port, fwd, fwd_port}'
+unifly settings get usg -o json | jq '.. | objects | select(has("upnp_enabled")) | .upnp_enabled'
 jq -r --slurpfile c clients.json '($c[0] | map(select(.ip) |
   {(.ip): (.name // .hostname // .mac)}) | add) as $host | .[] |
   select(.nat_type == "Destination") | [.enabled, .name, .protocol, .dst_port,
@@ -109,11 +113,15 @@ jq -r --slurpfile c clients.json '($c[0] | map(select(.ip) |
   $host[.translated_address // ""] // "not connected"] | @tsv' nat.json
 ```
 
+Read every enabled `Allow` in the audit, not only the ones with `findings`. The
+finding `allows new connections from the internet` marks each way in; system rules
+for VPN servers and IPv6 carry it too.
+
 An enabled forward needs a firewall policy that admits it, so report both halves.
 Add `vpn servers --all -o json` and `vpn remote-access list --all -o json`
 for VPN endpoints, and check inbound IPv6 for clients with public addresses. State
-what these reads do not cover: UPnP mappings, forwards the NAT list lacks, and
-tunnels that a host opens itself.
+what these reads do not cover: ports that UPnP has opened, if it is on, and tunnels
+that a host opens itself. A read that fails means unknown, not closed.
 
 ## Plan a switch port change
 
@@ -179,6 +187,46 @@ replaces the whole before-system list, or the after-system list with
 other list moves across the system rules. Keep the file: undoing the change means
 one `--set` per list. An empty list cannot be written; move its policies into the
 other list instead.
+
+## Change something on a real network
+
+```bash
+export UNIFI_READ_ONLY=1                          # until the user approves
+unifly schema wifi update | jq '{disruptive, dry_run, confirms}'
+unifly -p home wifi list --all -o json > before.json
+```
+
+Tell the user what will change, who it disconnects, and the command that puts it
+back. If `disruptive` is true and the console is only reachable through the network
+you are about to change, say so: a mistake there can lock everyone out. After the
+approval, lift read-only mode for that one command and read the record back:
+
+```bash
+env -u UNIFI_READ_ONLY unifly -p home wifi update ID -F change.json -o json
+unifly -p home wifi get ID -o json
+```
+
+## Compare two consoles
+
+```bash
+unifly --all-sites networks list --all -o json > networks-all.json
+jq -r '.[] | .console.name as $c | if .ok then .data[] |
+  [$c, .name, .vlan_id, .subnet] else [$c, "FAILED", .error] end | @tsv' \
+  networks-all.json
+```
+
+One console that fails does not hide the others, but the command exits 1. Each
+console allows 100 requests a minute, and a full inventory takes about 20.
+
+## Look at a camera
+
+```bash
+unifly protect cameras list -o json | jq -r '.[] | [.name, .state] | @tsv'
+unifly protect cameras snapshot "Front Door" --out door.jpg -o json
+```
+
+A camera whose `state` is not `CONNECTED` has no picture. Snapshots show people
+and places: keep the file private, and delete it when the task is done.
 
 ## Create a record from a template
 

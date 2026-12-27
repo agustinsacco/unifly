@@ -1,19 +1,21 @@
 ## Start here
 
-Use unifly to inspect and manage UniFi Network infrastructure. This guide
+Use unifly to inspect and manage UniFi networks and UniFi Protect cameras, on
+one console or several. This guide
 ships inside the installed binary, so it matches that binary's commands.
 
 **This page is enough for most read-only questions.** Pick a command below,
 take its field names from the cheat sheet, and answer. Every other topic costs
 context, so load one only when the task reaches it:
 
+- `unifly skill setup`: no profile exists yet, or access fails.
 - `unifly skill workflows`: plan a change, prove isolation or exposure, trace
   an outage, or write a monitor.
 - `unifly skill commands`: notes per command family, mostly about writes, plus
-  every command path. It is by far the longest, so read one section
-  (`unifly skill commands | sed -n '/^## Firewall/,/^## /p'`, which also covers
-  NAT and ACL) or one family's paths (`unifly skill commands | grep 'unifly vpn'`).
-  `unifly skill commands | grep '^## '` lists the sections.
+  every command path. It is by far the longest, so name one family:
+  `unifly skill commands firewall`.
+- `unifly schema COMMAND`: JSON that says whether a command changes something,
+  asks first, or has a preview. `unifly schema` covers all of them.
 - `unifly skill concepts`: set up access, handle secrets, parse stats rows, or
   use the raw `api` command.
 - `unifly skill examples`: list payload templates; add a name to print one.
@@ -51,6 +53,10 @@ format. Add `-p PROFILE` or `-s SITE` when the user names a controller or site.
   `acl create|update`, and `firewall policies create|update`. No other write has
   a preview, `nat` and `dns` included.
 - What can this profile reach? `doctor`.
+- Cameras? `protect cameras list`, and `protect cameras snapshot NAME --out FILE`
+  for a picture. Sensors, lights, and the other kinds each have their own `list`;
+  `protect nvr` is the recorder.
+- The same question on every console? Add `--all-sites` to a read.
 
 Names match exactly, ignoring case. A device takes a name, ID, IP, or MAC; a
 client also takes its hostname. `clients find TEXT` matches substrings.
@@ -73,6 +79,11 @@ client also takes its hostname. `clients find TEXT` matches substrings.
   general failure, `2` usage or an unanswered confirmation, `3`
   authentication, `4` not found, `5` unsupported with this access, `6`
   conflict, `7` connection or TLS, `8` timeout.
+
+- With `-o json`, a failure prints one object on stderr and nothing on stdout:
+  `{"error": {kind, message, help, exit_code, retryable, outcome}}`. `outcome` is
+  there for commands that change something. `not_sent` means nothing changed;
+  `unknown` means it may have, so read the record before you try again.
 
 ## JSON field names
 
@@ -135,6 +146,11 @@ voucher: id name code created_at activated_at expires_at expired
 - Join a client to its AP or switch on `uplink_device_mac`, the other device's
   `mac`. A policy carries only zone IDs (`source.zone_id`); `firewall audit`
   adds both zone names.
+- A camera has `id name mac state type hasPackageCamera` and more, in Protect's own
+  camelCase. `state` is `CONNECTED` or `DISCONNECTED`.
+- `--all-sites` prints an array of `{console: {id, name}, ok, data, error}`. `data`
+  holds what the command prints for one console. Match on `console.id`: two consoles
+  can report the same site ID.
 - Enum values are PascalCase: `device_type` is `Gateway`, `Switch`,
   `AccessPoint`, or `Other`; `state` is `Online`, `Offline`, `Updating`,
   `PendingAdoption`, and so on; `client_type` is `Wired`, `Wireless`, `Vpn`,
@@ -164,11 +180,15 @@ decides what works:
 Events, alarms, stats, health, NAT, switch port settings, and site settings
 need Session HTTP. `events watch` needs a password (`session` or `hybrid`).
 After an exit 3 or 5, run `doctor -o json` and read `capabilities` before
-changing credentials. If no profile exists, have the user run
-`unifly config init`, or `unifly config cloud-setup` for Site Manager, and type
-the credentials in themselves.
+changing credentials. If no profile exists, follow `unifly skill setup`: the user
+saves the key to a file, and you never see it.
 
 ## Change something
+
+Work with `--read-only`, or `UNIFI_READ_ONLY=1` for the session, until the user
+approves a change. It refuses every command that would change a console, with exit
+5, before anything is sent. If a profile sets `read_only = true`, that is the
+user's choice: ask before turning it off.
 
 1. Read the record and note its ID and current values.
 2. Preview with `--dry-run -o json` where the command has it. Elsewhere, show

@@ -43,6 +43,8 @@ mod networks;
 mod protect;
 #[path = "args/radius.rs"]
 mod radius;
+#[path = "args/schema.rs"]
+mod schema;
 #[path = "args/settings.rs"]
 mod settings;
 #[path = "args/sites.rs"]
@@ -81,6 +83,7 @@ pub use nat::*;
 pub use networks::*;
 pub use protect::*;
 pub use radius::*;
+pub use schema::*;
 pub use settings::*;
 pub use sites::*;
 pub use skill::*;
@@ -184,6 +187,9 @@ pub enum Command {
 
     /// View RADIUS profiles
     Radius(RadiusArgs),
+
+    /// Print what each command does as JSON, for programs: does it write, ask, or preview
+    Schema(SchemaArgs),
 
     /// View and change site settings
     Settings(SettingsArgs),

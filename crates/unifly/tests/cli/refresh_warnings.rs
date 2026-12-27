@@ -262,3 +262,69 @@ async fn audit_refuses_to_label_unknown_actions_as_blocked() {
         .stderr(predicate::str::contains("incomplete firewall policy"))
         .stderr(predicate::str::contains("unrecognized"));
 }
+
+/// A single open port is what a port forward needs, so the audit names it.
+/// A policy that only lets replies back in is not a finding.
+#[tokio::test]
+async fn audit_flags_what_the_internet_can_open() {
+    use serde_json::json;
+    let server = mock_api_key_controller().await;
+    let base = format!("/proxy/network/integration/v1/sites/{MOCK_SITE_ID}/firewall");
+    let policy = |name: &str, index: u32, extra: serde_json::Value| {
+        let mut policy = json!({
+            "name": name, "enabled": true, "index": index, "action": {"type": "ALLOW"},
+            "source": {"zoneId": MOCK_SITE_ID}, "destination": {"zoneId": MOCK_WIFI_ID}
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            policy[key] = value.clone();
+        }
+        policy
+    };
+    let port = json!({"zoneId": MOCK_WIFI_ID, "trafficFilter": {
+        "type": "PORT", "portFilter": {"type": "PORTS", "matchOpposite": false,
+            "items": [{"type": "PORT_NUMBER", "value": 3389}]}}});
+    let policies = json!([
+        policy(
+            "Replies",
+            1,
+            json!({"connectionStateFilter": ["ESTABLISHED", "RELATED"]})
+        ),
+        policy("Remote desktop", 2, json!({"destination": port})),
+        policy("Off", 3, json!({"destination": port, "enabled": false})),
+    ]);
+    let zones = json!([
+        {"id": MOCK_SITE_ID, "name": "External", "networkIds": [], "metadata": {}},
+        {"id": MOCK_WIFI_ID, "name": "Internal", "networkIds": [], "metadata": {}}
+    ]);
+    for (route, data) in [("zones", zones), ("policies", policies)] {
+        let count = data.as_array().unwrap().len();
+        Mock::given(method("GET"))
+            .and(path(format!("{base}/{route}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "offset": 0, "count": count, "limit": 200, "totalCount": count, "data": data
+            })))
+            .with_priority(1)
+            .mount(&server)
+            .await;
+    }
+    let output = mock_cmd(&server)
+        .args(["firewall", "audit", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", combined_output(&output));
+    let entries: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let findings: Vec<_> = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| &entry["findings"])
+        .collect();
+    assert_eq!(
+        findings,
+        [
+            &json!([]),
+            &json!(["allows new connections from the internet"]),
+            &json!(["disabled"])
+        ]
+    );
+}

@@ -7,19 +7,30 @@ use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
 use tracing_subscriber::EnvFilter;
 
 use unifly::cli::args::{Cli, Command, ConfigCommand, EventsCommand, GlobalOpts};
+use unifly::cli::contract::{self, Effect};
 use unifly::cli::demo_fleet::{self, DemoSwitch};
 use unifly::cli::error::{CliError, CredentialSource};
-use unifly::cli::{commands, updates};
-use unifly::config::resolve;
+use unifly::cli::terminal_text::colors_only;
+use unifly::cli::{commands, json_error, notes, read_only, updates};
+use unifly::config::{ApiKeySource, api_key_source, resolve};
 
 use unifly_api::Controller;
 
 /// Parses the CLI, then builds the runtime by hand rather than using
 /// `#[tokio::main]`, so the worker-thread count can depend on the command.
 fn main() {
-    let matches = Cli::command().get_matches();
+    let argv: Vec<_> = std::env::args_os().collect();
+    let matches = Cli::command()
+        .try_get_matches_from(&argv)
+        .unwrap_or_else(|err| refuse_usage(&err, &argv));
     let command_path = demo_fleet::command_path(&matches);
-    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    let effect = contract::effect(&matches);
+    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| refuse_usage(&err, &argv));
+    read_only::honor_environment(
+        &mut cli.global,
+        std::env::var_os(read_only::VARIABLE).as_deref(),
+    );
+    hold_notes(&cli);
     let unset = UnsetOptions {
         output: matches.value_source("output") == Some(ValueSource::DefaultValue),
         color: matches.value_source("color") == Some(ValueSource::DefaultValue),
@@ -31,10 +42,9 @@ fn main() {
         && cli.global.demo_fleet
         && !cli.global.quiet
     {
-        let _ = writeln!(
-            std::io::stderr(),
+        notes::note(format_args!(
             "note: UNIFI_DEMO_FLEET is set, so this is synthetic data, not your network"
-        );
+        ));
     }
 
     let runtime = match build_runtime(worker_threads_for(&cli.command)) {
@@ -45,13 +55,65 @@ fn main() {
         }
     };
 
-    if let Err(err) = apply_output_defaults(&mut cli, &unset)
-        .and_then(|()| runtime.block_on(run(cli, &command_path)))
-    {
+    let ready = apply_output_defaults(&mut cli, &unset);
+    let ready = ready.and_then(|()| match std::env::var("UNIFI_URL") {
+        Ok(variable) if commands::config_cmd::is_unattended_setup(&cli.command) => {
+            let by_flag = matches.value_source("controller") == Some(ValueSource::CommandLine);
+            let flag = cli.global.controller.as_deref().filter(|_| by_flag);
+            commands::config_cmd::refuse_other_server(&variable, flag)
+        }
+        _ => Ok(()),
+    });
+    hold_notes(&cli);
+    let format = cli.global.output.clone();
+    if let Err(err) = ready.and_then(|()| runtime.block_on(run(cli, &command_path, effect))) {
         let code = err.exit_code();
         // Not eprintln!, which panics once the terminal window is gone.
-        let _ = writeln!(std::io::stderr(), "{:?}", miette::Report::new(err));
+        let _ = if json_error::is_json(&format) {
+            notes::discard();
+            let object = json_error::render(&err, effect, &format);
+            writeln!(std::io::stderr(), "{object}")
+        } else {
+            let read_first = json_error::read_first(&err, effect).unwrap_or_default();
+            let report = format!("{:?}", miette::Report::new(err));
+            let report = json_error::conceal(&colors_only(&report));
+            writeln!(std::io::stderr(), "{report}{read_first}")
+        };
         std::process::exit(code);
+    }
+    notes::release();
+}
+
+/// Exit on a command line clap refused: as a JSON object when it asks for
+/// JSON, else the way clap does. `--help` and `--version` always go to clap.
+fn refuse_usage(err: &clap::Error, argv: &[std::ffi::OsString]) -> ! {
+    let Some(object) = json_error::render_usage(err, argv) else {
+        err.exit();
+    };
+    let _ = writeln!(std::io::stderr(), "{object}");
+    std::process::exit(err.exit_code());
+}
+
+/// Keep notes off stderr until the command has worked, when a failure is to
+/// be one JSON object there. Not for a command someone sits in front of or
+/// that streams until it is stopped.
+fn hold_notes(cli: &Cli) {
+    let live = match &cli.command {
+        Command::Config(args) => {
+            matches!(
+                args.command,
+                ConfigCommand::Init
+                    | ConfigCommand::CloudSetup(_)
+                    | ConfigCommand::SetPassword { .. }
+            ) && !commands::config_cmd::is_unattended_setup(&cli.command)
+        }
+        Command::Events(args) => matches!(args.command, EventsCommand::Watch { .. }),
+        #[cfg(feature = "tui")]
+        Command::Tui(_) => true,
+        _ => false,
+    };
+    if json_error::is_json(&cli.global.output) && !live {
+        notes::hold();
     }
 }
 
@@ -67,7 +129,7 @@ struct UnsetOptions {
 fn apply_output_defaults(cli: &mut Cli, unset: &UnsetOptions) -> Result<(), CliError> {
     let reads_config = !matches!(
         cli.command,
-        Command::Skill(_) | Command::Completions(_) | Command::CheckUpdate
+        Command::Skill(_) | Command::Schema(_) | Command::Completions(_) | Command::CheckUpdate
     );
     if cli.global.demo_fleet || !reads_config {
         return Ok(());
@@ -131,20 +193,30 @@ fn init_tracing(verbosity: u8) {
         _ => "trace",
     };
 
+    let chosen = EnvFilter::try_from_default_env();
+    // Logs asked for with -v are shown as they come. Others are notes like
+    // any other: RUST_LOG can be left over from another program.
+    let live = verbosity > 0;
+
     tracing_subscriber::fmt()
         // It reports a failed write with `eprintln!`, which panics when
         // stderr is what failed.
         .log_internal_errors(false)
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(filter)),
-        )
-        .with_writer(std::io::stderr)
+        .with_env_filter(chosen.unwrap_or_else(|_| EnvFilter::new(filter)))
+        .with_writer(move || -> Box<dyn std::io::Write> {
+            if live {
+                Box::new(std::io::stderr())
+            } else {
+                Box::new(notes::LogWriter)
+            }
+        })
         .with_target(false)
         .init();
 }
 
 #[allow(clippy::future_not_send)]
-async fn run(cli: Cli, command_path: &str) -> Result<(), CliError> {
+async fn run(cli: Cli, command_path: &str, effect: Effect) -> Result<(), CliError> {
+    read_only::check(command_path, effect, &cli.global, resolve::load_config)?;
     // Refuse before anything reads config, the keyring, or the network.
     if cli.global.demo_fleet
         && !demo_fleet::supports(command_path)
@@ -170,11 +242,15 @@ async fn run(cli: Cli, command_path: &str) -> Result<(), CliError> {
     }
 
     let Cli { global, command } = cli;
+    let brings_its_key = commands::config_cmd::is_unattended_setup(&command);
     let result = if global.all_sites {
         Box::pin(run_on_all_sites(&global, command_path)).await
     } else {
         Box::pin(run_command(command, &global, command_path)).await
     };
+    if brings_its_key {
+        return result;
+    }
     result.map_err(|err| explain_credentials(err, &global))
 }
 
@@ -205,6 +281,8 @@ async fn run_command(
 
         Command::Doctor => commands::doctor::handle(global).await,
 
+        Command::Schema(args) => commands::schema::handle(&args, global),
+
         Command::Skill(args) => unifly::cli::skill::handle(&args, global.quiet),
 
         Command::Cloud(args) => {
@@ -220,7 +298,7 @@ async fn run_command(
         }
 
         Command::Config(args) => {
-            if matches!(&args.command, ConfigCommand::CloudSetup) {
+            if matches!(&args.command, ConfigCommand::CloudSetup(_)) {
                 init_tracing(global.verbose);
             }
             commands::config_cmd::handle(args, global).await
@@ -303,12 +381,13 @@ async fn run_on_controller(
     }
     for warning in controller.take_warnings().await {
         if !global.quiet {
-            let _ = writeln!(std::io::stderr(), "warning: {warning}");
+            notes::note(format_args!("warning: {warning}"));
         }
     }
 
     tracing::debug!(command = command_path, "dispatching command");
     let result = commands::dispatch(cmd, &controller, global).await;
+    json_error::note_write_sent(controller.write_sent().await);
 
     controller.disconnect().await;
     // Never wait for GitHub or interrupt a confirmation prompt.
@@ -316,7 +395,7 @@ async fn run_on_controller(
         && let Some(mut task) = check
         && let Ok(notice) = task.try_recv()
     {
-        let _ = writeln!(std::io::stderr(), "{}", notice.message());
+        notes::note(format_args!("{}", notice.message()));
         notice.shown();
     }
     result
@@ -339,11 +418,18 @@ fn explain_credentials(err: CliError, global: &GlobalOpts) -> CliError {
                 return err;
             };
             let name = resolve::active_profile_name(global, &cfg);
-            if cfg.profiles.contains_key(&name) {
-                err.with_credential_source(CredentialSource::Profile(&name))
-            } else {
-                err
-            }
+            let Some(profile) = cfg.profiles.get(&name) else {
+                return err;
+            };
+            let source = match api_key_source(profile) {
+                ApiKeySource::File(file)
+                    if matches!(profile.auth_mode.as_str(), "integration" | "cloud") =>
+                {
+                    CredentialSource::KeyFile(file)
+                }
+                _ => CredentialSource::Profile(&name),
+            };
+            err.with_credential_source(source)
         }
         CliError::NoCredentials {
             profile: Some(name),

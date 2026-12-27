@@ -19,6 +19,7 @@ use crate::cli::args::{
     ProtectPatchArgs, ProtectPtzAction,
 };
 use crate::cli::error::CliError;
+use crate::cli::json_error;
 use crate::cli::output;
 use crate::config::{ConnectionUsage, resolve};
 
@@ -33,47 +34,56 @@ pub async fn handle(args: ProtectArgs, global: &GlobalOpts) -> Result<(), CliErr
         });
     }
     let client = ProtectClient::from_config(&config).map_err(api_error)?;
+    let result = run(&client, args.command, global).await;
+    json_error::note_write_sent(client.write_sent());
+    result
+}
 
-    match args.command {
+async fn run(
+    client: &ProtectClient,
+    command: ProtectCommand,
+    global: &GlobalOpts,
+) -> Result<(), CliError> {
+    match command {
         ProtectCommand::Info => print_value(&client.info().await.map_err(api_error)?, global),
         ProtectCommand::Nvr => print_value(&client.nvr().await.map_err(api_error)?, global),
-        ProtectCommand::Cameras(args) => cameras(&client, args.command, global).await,
+        ProtectCommand::Cameras(args) => cameras(client, args.command, global).await,
         ProtectCommand::Sensors(args) => {
-            devices(&client, ProtectDeviceKind::Sensor, args, global).await
+            devices(client, ProtectDeviceKind::Sensor, args, global).await
         }
         ProtectCommand::Lights(args) => {
-            devices(&client, ProtectDeviceKind::Light, args, global).await
+            devices(client, ProtectDeviceKind::Light, args, global).await
         }
         ProtectCommand::Chimes(args) => {
-            devices(&client, ProtectDeviceKind::Chime, args, global).await
+            devices(client, ProtectDeviceKind::Chime, args, global).await
         }
         ProtectCommand::Sirens(args) => {
-            devices(&client, ProtectDeviceKind::Siren, args, global).await
+            devices(client, ProtectDeviceKind::Siren, args, global).await
         }
         ProtectCommand::Speakers(args) => {
-            devices(&client, ProtectDeviceKind::Speaker, args, global).await
+            devices(client, ProtectDeviceKind::Speaker, args, global).await
         }
         ProtectCommand::Relays(args) => {
-            devices(&client, ProtectDeviceKind::Relay, args, global).await
+            devices(client, ProtectDeviceKind::Relay, args, global).await
         }
         ProtectCommand::Viewers(args) => {
-            devices(&client, ProtectDeviceKind::Viewer, args, global).await
+            devices(client, ProtectDeviceKind::Viewer, args, global).await
         }
         ProtectCommand::Liveviews(args) => {
-            devices(&client, ProtectDeviceKind::Liveview, args, global).await
+            devices(client, ProtectDeviceKind::Liveview, args, global).await
         }
         ProtectCommand::Bridges(args) => {
-            devices(&client, ProtectDeviceKind::Bridge, args, global).await
+            devices(client, ProtectDeviceKind::Bridge, args, global).await
         }
-        ProtectCommand::Fobs(args) => devices(&client, ProtectDeviceKind::Fob, args, global).await,
+        ProtectCommand::Fobs(args) => devices(client, ProtectDeviceKind::Fob, args, global).await,
         ProtectCommand::LinkStations(args) => {
-            devices(&client, ProtectDeviceKind::LinkStation, args, global).await
+            devices(client, ProtectDeviceKind::LinkStation, args, global).await
         }
         ProtectCommand::AlarmHubs(args) => {
-            devices(&client, ProtectDeviceKind::AlarmHub, args, global).await
+            devices(client, ProtectDeviceKind::AlarmHub, args, global).await
         }
-        ProtectCommand::Arm(args) => arm(&client, &args.command, global).await,
-        ProtectCommand::Api(args) => raw(&client, args, global).await,
+        ProtectCommand::Arm(args) => arm(client, &args.command, global).await,
+        ProtectCommand::Api(args) => raw(client, args, global).await,
     }
 }
 

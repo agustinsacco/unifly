@@ -115,6 +115,20 @@ pub struct GlobalOpts {
     #[arg(long, env = "UNIFI_TIMEOUT", global = true, help_heading = GLOBAL_OPTIONS)]
     pub timeout: Option<u64>,
 
+    /// Refuse to change a console, as read_only = true in a profile does. It prevents mistakes
+    /// and is not a security boundary: the credentials keep their full access
+    #[arg(
+        long,
+        env = "UNIFI_READ_ONLY",
+        global = true, help_heading = GLOBAL_OPTIONS,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        require_equals = true,
+        value_name = "BOOL",
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub read_only: Option<bool>,
+
     /// Turn off TUI animations (also NO_EFFECTS=1)
     #[arg(long, global = true, help_heading = GLOBAL_OPTIONS)]
     pub no_effects: bool,

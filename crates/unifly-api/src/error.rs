@@ -98,6 +98,10 @@ pub enum Error {
     /// Operation not supported on this controller platform.
     #[error("Unsupported operation: {0}")]
     UnsupportedOperation(&'static str),
+
+    /// A write on a connection opened read-only. Nothing was sent.
+    #[error("Read-only mode is on for this connection, so the change was not sent")]
+    ReadOnly,
 }
 
 impl From<reqwest::Error> for Error {

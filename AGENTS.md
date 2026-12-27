@@ -15,8 +15,8 @@ For end-user documentation see `README.md`. For contributor workflow see
 unifly is a Rust CLI and TUI for managing Ubiquiti UniFi network
 infrastructure. A single `unifly` binary ships three user-facing surfaces:
 
-- **CLI commands** (`unifly devices list`, etc.): 32 top-level commands
-  (31 without the `tui` feature). `unifly skill commands` prints the full
+- **CLI commands** (`unifly devices list`, etc.): 33 top-level commands
+  (32 without the `tui` feature). `unifly skill commands` prints the full
   inventory, generated from Clap.
 - **TUI dashboard** (`unifly tui`): an 11-screen Ratatui interface for
   real-time monitoring and interactive management. Nine screens have a tab;
@@ -665,7 +665,9 @@ All credentials flow through `secrecy::SecretString`. Do not:
 `password`) is set in a profile's TOML config and a corresponding
 keyring entry exists, the explicit config value wins. This is the
 opposite of the older behavior; see PR #22 (`config/mod.rs` resolve
-paths). Treat this as the contract for any code that reaches into
+paths). An API key comes from `api_key_env` when that variable is set, then
+`api_key_file`, then `api_key`, then the keyring. A key file that cannot be
+used is an error and never falls through to another key. Treat this as the contract for any code that reaches into
 config when materializing `AuthCredentials`.
 
 ### Dependencies

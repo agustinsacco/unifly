@@ -122,6 +122,7 @@ pub struct SessionClient {
     /// Request timeout `http` was built with, when known.
     request_timeout: Option<std::time::Duration>,
     pub(super) stats_backend: tokio::sync::OnceCell<super::stats::StatsBackend>,
+    writes: crate::transport::WriteMark,
 }
 
 /// Decode the body of a raw route as JSON.
@@ -168,6 +169,7 @@ impl SessionClient {
             spent_totp: std::sync::Mutex::default(),
             request_timeout: Some(config.timeout),
             stats_backend: tokio::sync::OnceCell::new(),
+            writes: crate::transport::WriteMark::default(),
         })
     }
 
@@ -200,6 +202,7 @@ impl SessionClient {
             spent_totp: std::sync::Mutex::default(),
             request_timeout: None,
             stats_backend: tokio::sync::OnceCell::new(),
+            writes: crate::transport::WriteMark::default(),
         }
     }
 
@@ -647,6 +650,21 @@ impl SessionClient {
         sent.map_err(|e| self.transport_error(e))
     }
 
+    /// Send a request that may change something, exactly once.
+    async fn send_write(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, Error> {
+        let sent = request.send().await;
+        self.writes.note(&sent);
+        sent.map_err(|e| self.transport_error(e))
+    }
+
+    /// Whether this client has sent a write. A login is not one.
+    pub(crate) fn write_sent(&self) -> bool {
+        self.writes.is_set()
+    }
+
     /// Send a GET request and unwrap the session envelope.
     pub(crate) async fn get<T: DeserializeOwned>(&self, url: Url) -> Result<Vec<T>, Error> {
         self.with_reauth(|| self.get_once(url.clone())).await
@@ -696,8 +714,13 @@ impl SessionClient {
     ) -> Result<Vec<T>, Error> {
         debug!("POST {}", url);
 
+        let queries = is_stat_route(&url);
         let builder = self.apply_csrf(self.http.post(url).json(body));
-        let resp = builder.send().await.map_err(|e| self.transport_error(e))?;
+        let resp = if queries {
+            builder.send().await.map_err(|e| self.transport_error(e))?
+        } else {
+            self.send_write(builder).await?
+        };
 
         self.parse_envelope(resp).await
     }
@@ -722,7 +745,7 @@ impl SessionClient {
         debug!("PUT {}", url);
 
         let builder = self.apply_csrf(self.http.put(url).json(body));
-        let resp = builder.send().await.map_err(|e| self.transport_error(e))?;
+        let resp = self.send_write(builder).await?;
 
         self.parse_envelope(resp).await
     }
@@ -739,7 +762,7 @@ impl SessionClient {
         debug!("DELETE {}", url);
 
         let builder = self.apply_csrf(self.http.delete(url));
-        let resp = builder.send().await.map_err(|e| self.transport_error(e))?;
+        let resp = self.send_write(builder).await?;
 
         self.parse_envelope(resp).await
     }
@@ -772,7 +795,7 @@ impl SessionClient {
         debug!("POST (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.post(url).json(body));
-        let resp = builder.send().await.map_err(|e| self.transport_error(e))?;
+        let resp = self.send_write(builder).await?;
         let body = self.checked_raw_body(resp).await?;
         decode_raw_json(&body)
     }
@@ -797,7 +820,7 @@ impl SessionClient {
         debug!("PUT (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.put(url).json(body));
-        let resp = builder.send().await.map_err(|e| self.transport_error(e))?;
+        let resp = self.send_write(builder).await?;
         let body = self.checked_raw_body(resp).await?;
         decode_raw_json(&body)
     }
@@ -822,7 +845,7 @@ impl SessionClient {
         debug!("PATCH (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.patch(url).json(body));
-        let resp = builder.send().await.map_err(|e| self.transport_error(e))?;
+        let resp = self.send_write(builder).await?;
         let body = self.checked_raw_body(resp).await?;
         decode_raw_json(&body)
     }
@@ -839,7 +862,7 @@ impl SessionClient {
         debug!("DELETE (raw) {}", url);
 
         let builder = self.apply_csrf(self.http.delete(url));
-        let resp = builder.send().await.map_err(|e| self.transport_error(e))?;
+        let resp = self.send_write(builder).await?;
         self.checked_raw_body(resp).await?;
         Ok(())
     }
@@ -984,6 +1007,19 @@ impl SessionClient {
     }
 }
 
+/// Whether `url` is a `stat` route, which takes a query in the body and
+/// changes nothing. Only the route itself counts: a site can be named `stat`.
+fn is_stat_route(url: &Url) -> bool {
+    let Some((_, route)) = url.path().split_once("/api/") else {
+        return false;
+    };
+    let mut segments = route.split('/');
+    match segments.next() {
+        Some("s") => segments.nth(1) == Some("stat"),
+        first => first == Some("stat"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use url::Url;
@@ -1000,6 +1036,23 @@ mod tests {
             ControllerPlatform::ClassicController,
             auth,
         )
+    }
+
+    #[test]
+    fn only_the_stat_route_is_a_query_sent_by_post() {
+        for (path, expected) in [
+            ("/proxy/network/api/s/default/stat/device", true),
+            ("/api/s/default/stat/sitedpi", true),
+            ("/api/stat/sites", true),
+            ("/api/s/stat/cmd/devmgr", false),
+            ("/proxy/network/api/s/stat/rest/user", false),
+            ("/api/s/default/cmd/stat", false),
+        ] {
+            let url = format!("https://controller.test{path}")
+                .parse()
+                .expect("url");
+            assert_eq!(super::is_stat_route(&url), expected, "{path}");
+        }
     }
 
     #[test]

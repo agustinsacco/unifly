@@ -4,6 +4,9 @@
 //! and error handling — all without requiring a live UniFi controller.
 #![allow(clippy::unwrap_used)]
 
+#[path = "cli/agent_contract.rs"]
+mod agent_contract;
+
 #[path = "cli/guest_access.rs"]
 mod guest_access;
 
@@ -15,6 +18,11 @@ mod protect;
 
 #[path = "cli/all_sites.rs"]
 mod all_sites;
+
+// Windows ignores the environment when it looks for the config directory.
+#[cfg(unix)]
+#[path = "cli/cloud_setup.rs"]
+mod cloud_setup;
 
 #[path = "cli/acl.rs"]
 mod acl;
@@ -78,7 +86,8 @@ fn unifly_cmd() -> assert_cmd::Command {
         .env_remove("UNIFI_PASSWORD")
         .env_remove("UNIFI_DEMO")
         .env_remove("UNIFI_DEMO_FLEET")
-        .env_remove("UNIFI_DEMO_SEED");
+        .env_remove("UNIFI_DEMO_SEED")
+        .env_remove("UNIFI_READ_ONLY");
     cmd
 }
 
@@ -102,7 +111,8 @@ fn unifly_cmd_in(config_home: &std::path::Path) -> assert_cmd::Command {
         .env_remove("UNIFI_PASSWORD")
         .env_remove("UNIFI_DEMO")
         .env_remove("UNIFI_DEMO_FLEET")
-        .env_remove("UNIFI_DEMO_SEED");
+        .env_remove("UNIFI_DEMO_SEED")
+        .env_remove("UNIFI_READ_ONLY");
     cmd
 }
 

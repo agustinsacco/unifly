@@ -115,6 +115,16 @@ pub enum CliError {
         identifier: String,
     },
 
+    #[error("Profiles exist with other settings: {names}")]
+    #[diagnostic(
+        code(unifly::profiles_exist),
+        help(
+            "Nothing was saved. Add --replace to overwrite them, or give the new profile \
+             another name with --name 'CONSOLE=NAME'."
+        )
+    )]
+    ProfilesExist { names: String },
+
     #[error("Site '{name}' not found on this controller")]
     #[diagnostic(
         code(unifi::site_not_found),
@@ -174,6 +184,16 @@ pub enum CliError {
         )
     )]
     Unsupported { operation: String, required: String },
+
+    #[error("Read-only mode is on, so {refused} was refused")]
+    #[diagnostic(code(unifi::read_only))]
+    ReadOnly {
+        /// The command, or the change a connection would not make.
+        refused: String,
+        /// Built by `read_only::check`, which knows what turned it on.
+        #[help]
+        help: String,
+    },
 
     #[error("`unifly {command}` is not available in demo mode")]
     #[diagnostic(
@@ -255,6 +275,11 @@ pub enum CliError {
     )]
     SkillFileExists { path: String },
 
+    /// A failed save that could not put the keyring back as it was.
+    #[error("The keyring was left changed: {reason}")]
+    #[diagnostic(code(unifi::keyring_changed))]
+    KeyringLeftChanged { reason: String },
+
     #[error("Could not install the agent skill at {path}")]
     #[diagnostic(code(unifi::skill_install))]
     SkillInstallFailed {
@@ -314,16 +339,20 @@ impl CliError {
             Self::NotFound { .. } | Self::NotFoundUnlisted { .. } | Self::SiteNotFound { .. } => {
                 exit_code::NOT_FOUND
             }
-            Self::Conflict { .. } | Self::SkillFileExists { .. } => exit_code::CONFLICT,
+            Self::Conflict { .. } | Self::ProfilesExist { .. } | Self::SkillFileExists { .. } => {
+                exit_code::CONFLICT
+            }
             Self::Timeout { .. } => exit_code::TIMEOUT,
             Self::Validation { .. }
             | Self::InvalidConfig { .. }
             | Self::ConfigError(crate::config::ConfigError::Load { .. })
             | Self::NonInteractiveRequiresYes { .. }
             | Self::SiteAmbiguous { .. }
+            | Self::KeyringLeftChanged { .. }
             | Self::Ambiguous { .. } => exit_code::USAGE,
             Self::Unsupported { .. }
             | Self::NotYetImplemented { .. }
+            | Self::ReadOnly { .. }
             | Self::DemoUnavailable { .. }
             | Self::DemoNotSanitized { .. } => exit_code::PERMISSION,
             _ => exit_code::GENERAL,
@@ -350,6 +379,10 @@ impl CliError {
             CredentialSource::Profile(name) => format!(
                 "To replace this profile's stored secret: unifly config set-password {}",
                 shell_quote(name)
+            ),
+            CredentialSource::KeyFile(path) => format!(
+                "The key came from {}: put a valid key in that file.",
+                path.display()
             ),
             CredentialSource::Unknown => {
                 "To keep credentials in a profile: unifly config init".to_owned()
@@ -416,7 +449,7 @@ impl CliError {
             (Some("integration" | "cloud"), _) => format!(
                 "Store this profile's API key: {store}\n\
                  Or pass --api-key, set UNIFI_API_KEY, or set the profile's api_key_env \
-                 to a variable that holds the key."
+                 to a variable or its api_key_file to a private file that holds the key."
             ),
             (Some("session" | "legacy"), false) => {
                 format!("{set_username}\nThen store the password: {store} (or set UNIFI_PASSWORD)")
@@ -452,6 +485,8 @@ pub enum CredentialSource<'a> {
     ApiKeyFlag,
     /// The named profile's configured or stored secrets.
     Profile(&'a str),
+    /// The file a profile's `api_key_file` names.
+    KeyFile(&'a std::path::Path),
     /// Not known where the error was raised.
     Unknown,
 }
@@ -578,6 +613,12 @@ impl From<CoreError> for CliError {
             } => CliError::Unsupported {
                 operation,
                 required,
+            },
+
+            // `read_only::check` refuses first; this is the connection's own.
+            CoreError::ReadOnly => CliError::ReadOnly {
+                refused: "the change".into(),
+                help: "Nothing was sent.".into(),
             },
 
             CoreError::ValidationFailed { message } => CliError::Validation {

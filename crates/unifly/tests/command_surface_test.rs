@@ -149,6 +149,10 @@ fn commands(line: &str) -> Vec<Vec<String>> {
                 word = None;
                 all.push(Vec::new());
             }
+            // `< file` is a redirect too, but `<ID>` stands in for a value.
+            '<' if word.is_none() && chars.peek().is_some_and(|next| next.is_whitespace()) => {
+                all.push(Vec::new());
+            }
             c if c.is_whitespace() => end_word(&mut word, &mut all),
             c => word.get_or_insert_default().push(c),
         }

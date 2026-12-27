@@ -15,8 +15,7 @@ configured default. Change nothing.
    work from `unifly --help`.
 2. Save `devices list --all`, `clients list --all`, `wans list`, `alarms list`,
    and `system health` as JSON, and `events list --within 24 --limit 1000`. When
-   one fails, note its exit status and carry on: a cloud profile cannot run the
-   ones that need a Session.
+   one fails, note its exit status and carry on.
 3. For anything unhealthy, find when it started and what depends on it. The guide's
    `workflows` topic has the outage recipe.
 

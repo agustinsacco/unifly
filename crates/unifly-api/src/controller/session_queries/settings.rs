@@ -42,6 +42,7 @@ impl Controller {
         key: &str,
         body: &serde_json::Value,
     ) -> Result<VpnSetting, CoreError> {
+        self.ensure_writable()?;
         if !VPN_SETTING_KEYS.contains(&key) {
             return Err(CoreError::NotFound {
                 entity_type: "vpn setting".into(),
@@ -79,6 +80,7 @@ impl Controller {
         key: &str,
         body: &serde_json::Value,
     ) -> Result<(), CoreError> {
+        self.ensure_writable()?;
         ensure_unredacted(body)?;
         let session = self.inner.session_client.lock().await.clone();
         let session = require_session(session.as_ref())?;

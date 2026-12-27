@@ -1,6 +1,6 @@
 +++
 title = "CLI Reference"
-description = "All 32 commands, flags, output formats, and gotchas"
+description = "All 33 commands, flags, output formats, and gotchas"
 weight = 1
 +++
 
@@ -37,9 +37,11 @@ Every command supports `--help` for exhaustive flag listings. This page document
 | `wans`          |            | I     | View WAN interfaces                                                                                       |
 | `countries`     |            | I     | List available country codes                                                                              |
 | `cloud`         |            | Cloud | Query the Site Manager fleet (consoles, sites, devices, ISP, SD-WAN)                                      |
+| `protect`       |            | I     | Manage UniFi Protect cameras, sensors, lights, chimes, and the alarm                                      |
 | `check-update`  |            | -     | Check GitHub for a newer stable release of unifly                                                         |
 | `config`        |            | Local | Manage CLI configuration                                                                                  |
 | `completions`   |            | Local | Generate shell completions                                                                                |
+| `schema`        |            | Local | Describe what each command changes, as JSON                                                               |
 | `skill`         |            | Local | Read the built-in agent guide and examples or install the discovery skill                                 |
 | `api`           |            | Mixed | Raw API passthrough (GET/POST/PUT/PATCH/DELETE any endpoint)                                              |
 | `tui`           |            | H     | Launch the real-time terminal dashboard                                                                   |
@@ -218,7 +220,7 @@ unifly firewall audit
 unifly firewall audit --source-zone Hotspot --destination-zone Internal -o json
 ```
 
-The audit groups policies by zone pair and orders them by index. It flags disabled rules, missing order or zone information, filters it cannot interpret, and cross-zone allows with no endpoint filters. Review the policy details before changing a rule. Protocols, schedules and connection state can narrow a match. The audit cannot establish reachability or prove that a policy is unused.
+The audit groups policies by zone pair and orders them by index. It flags every enabled rule that lets new connections in from the internet, one open port included. It also flags disabled rules, missing order or zone information, filters it cannot interpret, and cross-zone allows with no endpoint filters. Review the policy details before changing a rule. Protocols, schedules and connection state can narrow a match. The audit cannot establish reachability or prove that a policy is unused.
 
 ### Policies
 
@@ -693,12 +695,15 @@ unifly config set auth_mode hybrid              # Set a config value
 unifly config set profiles.office.site branch   # Set a value on another profile
 unifly config set-password                      # Store the profile's secrets in the keyring
 unifly config set-password office               # For a specific profile
+unifly config set-password office --stdin < key.txt  # From a pipe, without a prompt
 unifly config profiles                          # List profiles (* = default)
 unifly config use <PROFILE>                     # Switch default profile
 unifly config theme                             # List themes; add a name to save one
 ```
 
-Valid `config set` keys: `controller`, `site`, `auth_mode`, `api_key`, `api_key_env`, `host_id`, `host_id_env`, `username`, `insecure`, `timeout`, `ca_cert`. `auth_mode` accepts `integration`, `session`, `hybrid`, or `cloud` (`legacy` is normalized to `session`). A key without a `profiles.<NAME>.` prefix applies to the active profile, and setting a value on a profile that does not exist creates it, so check the name. Anything else, such as `totp_command` or the `[defaults]` table, goes in `config.toml`; see [Configuration](@/guide/configuration.md).
+`config cloud-setup` also takes flags, for scripts and agents: see [Set up without the wizard](@/guide/cloud.md#set-up-without-the-wizard).
+
+Valid `config set` keys: `controller`, `site`, `auth_mode`, `api_key`, `api_key_env`, `api_key_file`, `host_id`, `host_id_env`, `username`, `insecure`, `timeout`, `ca_cert`, `read_only`. `auth_mode` accepts `integration`, `session`, `hybrid`, or `cloud` (`legacy` is normalized to `session`). A key without a `profiles.<NAME>.` prefix applies to the active profile, and setting a value on a profile that does not exist creates it, so check the name. Anything else, such as `totp_command` or the `[defaults]` table, goes in `config.toml`; see [Configuration](@/guide/configuration.md).
 
 ## `--from-file` / `-F`
 
@@ -750,7 +755,9 @@ to a controller or reading credentials:
 
 ```bash
 unifly skill
-unifly skill commands
+unifly skill setup
+unifly skill commands                  # Every family
+unifly skill commands firewall         # One family
 unifly skill concepts
 unifly skill workflows
 unifly skill examples
@@ -773,6 +780,18 @@ alone, upgrades one from `npx skills add` or an earlier release, and refuses
 (exit code 6) to replace any other `SKILL.md` without `--force`. It never
 writes through a symlinked skill directory or file.
 
+## Schema
+
+`unifly schema` prints what each command does as JSON: whether it changes something, asks first, or has a preview. It works offline.
+
+```bash
+unifly schema                          # Every command
+unifly schema firewall                 # One family
+unifly schema firewall policies create # One command
+```
+
+The [agent guide](@/guide/agents.md#keep-changes-under-control) explains the fields.
+
 ## Global Flags
 
 ```text
@@ -784,6 +803,8 @@ writes through a symlinked skill directory or file.
 -v, --verbose            Increase verbosity (-v, -vv, -vvv)
 -q, --quiet              Suppress non-error output
 -y, --yes                Skip confirmation prompts
+    --all-sites          Run a read on every console the key can reach
+    --read-only[=BOOL]   Refuse commands that change a console (env UNIFI_READ_ONLY)
     --timeout <SECS>     Request timeout (default 30, profiles may override)
     --color <MODE>       Color: auto, always, never
     --theme <NAME>       Color theme for this run (env UNIFLY_THEME)
@@ -860,12 +881,12 @@ unifly clients list -o plain | xargs -n1 unifly clients get
 | 2    | Usage: a bad flag or value, an ambiguous name, a config file or request file that does not parse, an unknown key in a request file, or a confirmation with no terminal to ask                                                                                                                                 |
 | 3    | Authentication: credentials are missing or were rejected                                                                                                                                                                                                                                                      |
 | 4    | Not found: no such record or site                                                                                                                                                                                                                                                                             |
-| 5    | Unsupported: the profile's auth mode cannot run this command, or demo mode refuses it                                                                                                                                                                                                                         |
-| 6    | Conflict: `skill --install` will not replace a file it does not recognize                                                                                                                                                                                                                                     |
+| 5    | Unsupported: the profile's auth mode cannot run this command, demo mode refuses it, or [read-only mode](@/guide/configuration.md#read-only-mode) is on                                                                                                                                                        |
+| 6    | Conflict: `skill --install` will not replace a file it does not recognize, or `config cloud-setup` a profile without `--replace`                                                                                                                                                                              |
 | 7    | Connection failed, TLS certificate errors included                                                                                                                                                                                                                                                            |
 | 8    | Timeout                                                                                                                                                                                                                                                                                                       |
 
-Errors go to stderr, so check the exit code before you trust an empty stdout. `doctor` still prints its report on stdout when it fails.
+With `-o json`, an error is [one JSON object](@/guide/agents.md#keep-changes-under-control). Errors go to stderr, so check the exit code before you trust an empty stdout. `doctor` still prints its report on stdout when it fails.
 
 ## Confirmation Prompts
 
@@ -875,6 +896,7 @@ These ask first. In a script or a pipe there is no terminal to ask, so they exit
 - `devices restart`, `upgrade`, `provision`, and `port-cycle`, and `vpn connections restart`
 - `devices port-set` when it applies a file, resets a port, or makes a trunk that allows every VLAN
 - `system reboot` and `system poweroff`
+- `protect arm enable` and `disable`, and `protect api` with a method other than GET
 
 Everything else acts at once, even where it cuts a device or a client off: a plain `devices port-set` that changes a VLAN or turns PoE off, `clients block`, `kick`, and `remove-ip`, `networks update`, `wifi update`, `settings set`, every `reorder`, and any `api` request, `DELETE` included. Use `--dry-run` where the command has it.
 

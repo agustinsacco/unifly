@@ -117,6 +117,7 @@ impl OnboardingScreen {
         let session = Session {
             overrides: ConnectionOverrides {
                 no_cache: session::current().overrides.no_cache,
+                read_only: session::current().overrides.read_only,
                 ..ConnectionOverrides::default()
             },
             ..Session::default()
@@ -134,6 +135,7 @@ impl OnboardingScreen {
         ConnectionOverrides {
             timeout: launch.timeout,
             no_cache: launch.no_cache,
+            read_only: launch.read_only,
             ..ConnectionOverrides::default()
         }
     }

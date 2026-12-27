@@ -1,6 +1,6 @@
 +++
-title = "AI Agent Skill"
-description = "Version-matched UniFi guidance for coding agents"
+title = "AI Agents"
+description = "Install the skill, connect without sharing the key, and keep changes under control"
 weight = 9
 +++
 
@@ -47,14 +47,14 @@ The [skills CLI](https://github.com/vercel-labs/skills) installs the same stub
 for many agents at once:
 
 ```bash
-npx skills add hyperb1iss/unifly
+npx skills add agustinsacco/unifly
 ```
 
 For Claude Code, the repository also provides a plugin with the skill, a network
 manager agent, and three slash commands:
 
 ```text
-/plugin marketplace add hyperb1iss/unifly
+/plugin marketplace add agustinsacco/unifly
 /plugin install unifly@hyperb1iss
 ```
 
@@ -66,7 +66,8 @@ syntax rather than assuming current online instructions match its behavior.
 
 ```bash
 unifly skill
-unifly skill commands
+unifly skill setup
+unifly skill commands firewall
 unifly skill concepts
 unifly skill workflows
 unifly skill examples
@@ -76,21 +77,63 @@ unifly skill examples switch-ports.jsonc
 The first page is meant to be enough for most read-only questions. The others load
 only when a task reaches them:
 
-| Topic       | What it holds                                                                          |
-| ----------- | -------------------------------------------------------------------------------------- |
-| (none)      | Which command answers which question, JSON field names, exit codes, access, and safety |
-| `workflows` | Recipes for outages, isolation, exposure, port and firewall plans, and monitors        |
-| `commands`  | Notes on each command family, mostly about writes, and every command path              |
-| `concepts`  | Transports, configuration, credentials, identifiers, stats rows, and raw API paths     |
-| `examples`  | Payload templates. Add a name to print one for saving and editing                      |
+| Topic       | What it holds                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| (none)      | Which command answers which question, JSON field names, exit codes, access, and safety                         |
+| `setup`     | Connecting a console from a key file, and what to do when it fails                                             |
+| `workflows` | Recipes for outages, isolation, exposure, port and firewall plans, and monitors                                |
+| `commands`  | Notes on each command family, mostly about writes, and every command path. Add a family to print only that one |
+| `concepts`  | Transports, configuration, credentials, identifiers, stats rows, and raw API paths                             |
+| `examples`  | Payload templates. Add a name to print one for saving and editing                                              |
 
 The command list is generated from the binary's own parser, so it cannot name a
 command the installed version lacks.
 
-Every topic works offline without a configured controller. Commands used to
-inspect or modify the network still need the appropriate credentials.
-Configuration setup uses `unifly config init` locally or
-`unifly config cloud-setup` for Site Manager.
+Every topic works offline without a configured controller.
+
+## Connect Without Sharing the Key
+
+You save the key to a file from your own terminal. The agent passes the path to `unifly config cloud-setup --key-file` and never sees the key. See [Set up without the wizard](@/guide/cloud.md#set-up-without-the-wizard).
+
+This keeps the key out of the conversation. An agent that can run commands as you could still read the file.
+
+## Keep Changes Under Control
+
+- **Read-only mode.** Start the agent with `UNIFI_READ_ONLY=1`, or set `read_only = true` in the profile. See [Read-only mode](@/guide/configuration.md#read-only-mode).
+- **`unifly schema`.** JSON that says what each command does, before it runs:
+
+  ```bash
+  unifly schema wifi update
+  unifly schema | jq -r '.[] | select(.disruptive) | .command'
+  ```
+
+  | Field             | Meaning                                                  |
+  | ----------------- | -------------------------------------------------------- |
+  | `mutating`        | Changes a console or a local file                        |
+  | `mutating_unless` | The arguments with which it only reads                   |
+  | `writes`          | What it changes: a console, or something on this machine |
+  | `disruptive`      | Can drop clients or cut off access                       |
+  | `confirms`        | Asks first. `confirms_when` says when, if not always     |
+  | `dry_run`         | Has a preview                                            |
+  | `all_sites`       | Works with `--all-sites`                                 |
+  | `needs`           | The API it cannot work without                           |
+
+- **JSON errors.** With `-o json`, a failure is one object on stderr, and stdout stays empty:
+
+  ```json
+  {
+    "error": {
+      "kind": "timeout",
+      "message": "Request timed out after 30s",
+      "help": "...",
+      "exit_code": 8,
+      "retryable": false,
+      "outcome": "unknown"
+    }
+  }
+  ```
+
+  `outcome` appears for commands that change something. `not_sent` means nothing changed. `unknown` means the change may have been made, so read the record before you try again.
 
 A payload that passes unifly's own checks can still be refused by a particular
 controller, so an agent should preview where `--dry-run` exists and read every

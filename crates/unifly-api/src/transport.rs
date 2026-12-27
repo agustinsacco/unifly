@@ -128,11 +128,37 @@ fn stay_on_host() -> redirect::Policy {
                         && to.scheme() == "https")
             });
         if stays {
+            REDIRECTED.store(true, std::sync::atomic::Ordering::Release);
             attempt.follow()
         } else {
             attempt.stop()
         }
     })
+}
+
+/// Whether this process has followed a redirect. reqwest does not say on which
+/// hop a connection failed.
+static REDIRECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether a client has sent a request that may have changed something.
+///
+/// A failed connect does not count: the request never left. Everything else
+/// does, a timeout and a refusal included.
+#[derive(Debug, Default)]
+pub(crate) struct WriteMark(std::sync::atomic::AtomicBool);
+
+impl WriteMark {
+    pub(crate) fn note(&self, sent: &reqwest::Result<reqwest::Response>) {
+        // After a redirect, it can be the second server that did not answer.
+        let redirected = REDIRECTED.load(std::sync::atomic::Ordering::Acquire);
+        if redirected || !sent.as_ref().is_err_and(reqwest::Error::is_connect) {
+            self.0.store(true, std::sync::atomic::Ordering::Release);
+        }
+    }
+
+    pub(crate) fn is_set(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
 }
 
 /// How long a throttled read waits in total before it gives up. The cloud
@@ -243,5 +269,31 @@ impl TransportConfig {
     pub fn with_cookie_jar(mut self) -> Self {
         self.cookie_jar = Some(Arc::new(Jar::default()));
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::{TransportConfig, WriteMark};
+
+    /// The first server got the write, though the last connection failed.
+    #[tokio::test]
+    async fn a_write_that_was_redirected_counts_as_sent() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(
+                ResponseTemplate::new(307).insert_header("Location", "https://127.0.0.1:1/"),
+            )
+            .mount(&server)
+            .await;
+        let client = TransportConfig::default().build_client().expect("client");
+        let sent = client.post(server.uri()).send().await;
+        assert!(sent.as_ref().is_err_and(reqwest::Error::is_connect));
+        let mark = WriteMark::default();
+        mark.note(&sent);
+        assert!(mark.is_set());
     }
 }

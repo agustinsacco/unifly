@@ -43,6 +43,7 @@ impl Controller {
             refresh_interval_secs: 0,
             polling_interval_secs: 0,
             no_session_cache: true,
+            read_only: options.read_only,
             ..ControllerConfig::default()
         };
         if let Ok(url) = url::Url::parse(DEMO_URL) {

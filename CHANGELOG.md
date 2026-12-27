@@ -16,9 +16,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `--all-sites` runs a read on every console a Site Manager key can reach and
   names the console in each answer. Writes are refused.
 - `unifly-api` has a `ProtectClient`.
+- `config cloud-setup` takes flags, so a script or an agent can set up every
+  console from a key file. `--dry-run` shows the profiles without saving them.
+- `api_key_file` in a profile reads the key from a private file.
+- `config set-password --stdin` stores a secret from a pipe.
+- Read-only mode refuses every command that would change a console, in the CLI
+  and the TUI: `--read-only`, `UNIFI_READ_ONLY`, or `read_only` in a profile.
+- `unifly schema` prints what each command does as JSON: whether it changes
+  something, asks first, or has a preview.
+- `unifly skill setup`, and `unifly skill commands FAMILY` for one family.
 
 ### Changed
 
+- `firewall audit` flags every rule that allows new connections from the
+  internet, even for one port, and no longer flags rules that only let replies
+  through.
+- With `-o json`, a failure is one JSON object on stderr, with the exit code
+  and, for changes, whether the request was sent.
 - Cloud profiles reach the Session API through the connector: statistics,
   events, NAT, switch ports, site settings, VPN and WiFi diagnostics. Only the
   live event WebSocket still needs a direct connection.

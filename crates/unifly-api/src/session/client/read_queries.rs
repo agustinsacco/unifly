@@ -55,7 +55,7 @@ impl SessionClient {
     ) -> Result<(), Error> {
         self.with_reauth_no_replay(|| async {
             let builder = self.apply_csrf(self.http.put(url.clone()).json(body));
-            let response = builder.send().await.map_err(|e| self.transport_error(e))?;
+            let response = self.send_write(builder).await?;
             let status = response.status();
             let bytes = self.checked_raw_body(response).await?;
             if status == reqwest::StatusCode::MULTI_STATUS {

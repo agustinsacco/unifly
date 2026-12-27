@@ -46,6 +46,18 @@ fn row(entry: &Entry) -> Row {
     }
 }
 
+/// The built-in zone that holds the WANs.
+const INTERNET: &str = "External";
+
+/// Not a policy that only lets replies through. No states means all of them.
+fn admits_new_connections(policy: &FirewallPolicy) -> bool {
+    policy.connection_states.is_empty()
+        || policy
+            .connection_states
+            .iter()
+            .any(|state| state.eq_ignore_ascii_case("new"))
+}
+
 fn entry(policy: Arc<FirewallPolicy>, zones: &[Arc<FirewallZone>]) -> Entry {
     let zone = |id: &Option<EntityId>| {
         zones
@@ -67,10 +79,15 @@ fn entry(policy: Arc<FirewallPolicy>, zones: &[Arc<FirewallZone>]) -> Entry {
     } else if policy.enabled
         && policy.action == FirewallAction::Allow
         && policy.source.zone_id != policy.destination.zone_id
-        && policy.source.filter.is_none()
-        && policy.destination.filter.is_none()
+        && admits_new_connections(&policy)
     {
-        findings.push("cross-zone allow without endpoint filters");
+        // Whatever it is limited to: one open port is an open port.
+        if source.as_deref() == Some(INTERNET) {
+            findings.push("allows new connections from the internet");
+        }
+        if policy.source.filter.is_none() && policy.destination.filter.is_none() {
+            findings.push("cross-zone allow without endpoint filters");
+        }
     }
     if [&policy.source, &policy.destination]
         .iter()

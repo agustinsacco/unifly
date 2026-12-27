@@ -8,7 +8,8 @@ pub struct SkillArgs {
     #[arg(value_enum, default_value_t = SkillTopic::Core)]
     pub topic: SkillTopic,
 
-    /// Example filename to print verbatim; omit to list available examples
+    /// With `examples`, the template to print. With `commands`, one command
+    /// family, such as `firewall`, instead of all of them
     #[arg(value_name = "NAME")]
     pub name: Option<String>,
 
@@ -46,6 +47,8 @@ pub struct SkillArgs {
 pub enum SkillTopic {
     /// Everyday commands, JSON field names, exit codes, and where to read more
     Core,
+    /// Set up access from a key file, without seeing the key
+    Setup,
     /// Command inventory, and behavior that --help does not cover
     Commands,
     /// Authentication, configuration, identifiers, and output formats

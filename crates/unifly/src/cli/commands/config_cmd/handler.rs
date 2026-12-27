@@ -1,9 +1,10 @@
 use crate::cli::args::{ConfigArgs, ConfigCommand, GlobalOpts};
 use crate::cli::error::CliError;
 use crate::cli::output;
-use crate::config::resolve;
+use crate::config::{ApiKeySource, api_key_source, resolve};
 
-use super::interactive::{run_cloud_setup, run_init, store_profile_secrets};
+use super::cloud_setup;
+use super::interactive::{run_init, store_piped_secrets, store_profile_secrets};
 use super::support::{
     empty_profile, format_config_redacted, redact_secrets, resolve_set_target, save_config,
 };
@@ -12,7 +13,7 @@ use super::support::{
 pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), CliError> {
     match args.command {
         ConfigCommand::Init => run_init(global),
-        ConfigCommand::CloudSetup => run_cloud_setup(global).await,
+        ConfigCommand::CloudSetup(args) => cloud_setup::handle(&args, global).await,
 
         ConfigCommand::Show => {
             let mut cfg = crate::config::load_config()?;
@@ -58,6 +59,7 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                 }
                 "api_key" | "api-key" => profile.api_key = Some(value),
                 "api_key_env" | "api-key-env" => profile.api_key_env = Some(value),
+                "api_key_file" | "api-key-file" => profile.api_key_file = Some(value.into()),
                 "host_id" | "host-id" => profile.host_id = Some(value),
                 "host_id_env" | "host-id-env" => profile.host_id_env = Some(value),
                 "username" => profile.username = Some(value),
@@ -73,14 +75,20 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                         reason: "must be a number (seconds)".into(),
                     })?);
                 }
+                "read_only" | "read-only" => {
+                    profile.read_only = Some(value.parse().map_err(|_| CliError::Validation {
+                        field: "read_only".into(),
+                        reason: "must be 'true' or 'false'".into(),
+                    })?);
+                }
                 "ca_cert" | "ca-cert" => profile.ca_cert = Some(value.into()),
                 other => {
                     return Err(CliError::Validation {
                         field: other.into(),
                         reason: format!(
                             "unknown config key '{other}'. Valid keys: controller, site, \
-                             auth_mode, api_key, api_key_env, host_id, host_id_env, username, \
-                             insecure, timeout, ca_cert"
+                             auth_mode, api_key, api_key_env, api_key_file, host_id, host_id_env, \
+                             username, insecure, timeout, ca_cert, read_only"
                         ),
                     });
                 }
@@ -168,6 +176,7 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
         ConfigCommand::SetPassword {
             profile,
             profile_flag,
+            stdin,
         } => {
             let cfg = crate::config::load_config()?;
             let profile_name = profile
@@ -179,7 +188,36 @@ pub(super) async fn handle(args: ConfigArgs, global: &GlobalOpts) -> Result<(), 
                 .get(&profile_name)
                 .ok_or_else(|| resolve::missing_profile(&cfg, &profile_name))?;
 
-            store_profile_secrets(&profile_name, &prof.auth_mode)
+            if stdin {
+                store_piped_secrets(&profile_name, &prof.auth_mode)?;
+            } else {
+                store_profile_secrets(&profile_name, &prof.auth_mode)?;
+            }
+            let uses_key = !matches!(prof.auth_mode.as_str(), "session" | "legacy");
+            let key_source = match api_key_source(prof) {
+                ApiKeySource::Variable(name) => Some(format!("the variable {name}")),
+                ApiKeySource::File(file) => Some(file.display().to_string()),
+                ApiKeySource::Config => Some("config.toml".to_owned()),
+                ApiKeySource::Keyring => None,
+            };
+            if let Some(source) = key_source.filter(|_| uses_key) {
+                eprintln!(
+                    "note: this profile reads its API key from {source}, not from the keyring"
+                );
+            }
+            let password_source = if std::env::var("UNIFI_PASSWORD").is_ok() {
+                Some("the variable UNIFI_PASSWORD")
+            } else {
+                prof.password.as_ref().map(|_| "config.toml")
+            };
+            if let Some(source) = password_source
+                && !matches!(prof.auth_mode.as_str(), "integration" | "cloud")
+            {
+                eprintln!(
+                    "note: this profile reads its password from {source}, not from the keyring"
+                );
+            }
+            Ok(())
         }
     }
 }

@@ -13,6 +13,7 @@ use crate::cli::args::{ColorMode, GlobalOpts};
 use crate::cli::commands::cloud;
 use crate::cli::error::{CliError, shell_quote};
 use crate::cli::output;
+use crate::cli::terminal_text::printable;
 use crate::config::{Config, Profile, setup_address};
 
 use super::pending_secrets::{PendingSecrets, keyring_error};
@@ -207,7 +208,7 @@ fn likely_self_signed(controller: &str) -> bool {
     }
 }
 
-fn slugify_profile_name(name: &str) -> String {
+pub(super) fn slugify_profile_name(name: &str) -> String {
     let mut slug = String::new();
     let mut last_dash = false;
 
@@ -261,9 +262,13 @@ fn host_choice_label(host: &Host) -> String {
     }
 
     if details.is_empty() {
-        host.display_name()
+        printable(&host.display_name())
     } else {
-        format!("{} [{}]", host.display_name(), details.join(" • "))
+        format!(
+            "{} [{}]",
+            printable(&host.display_name()),
+            details.join(" • ")
+        )
     }
 }
 
@@ -334,7 +339,7 @@ fn select_host<'a>(ui: &WizardUi, hosts: &'a [Host]) -> Result<&'a Host, CliErro
         [host] => {
             ui.success(&format!(
                 "Using console {}",
-                ui.accent(&host.display_name())
+                ui.accent(&printable(&host.display_name()))
             ));
             Ok(host)
         }
@@ -464,7 +469,10 @@ fn confirm_make_default(cfg: &Config, profile_name: &str) -> Result<bool, CliErr
 /// Put `profile` into `cfg` under `name`, replacing only a profile of that
 /// name, and make it the default when `make_default` is set. Every other
 /// profile and setting stays as it was.
-fn add_profile(cfg: &mut Config, name: &str, profile: Profile, make_default: bool) {
+fn add_profile(cfg: &mut Config, name: &str, mut profile: Profile, make_default: bool) {
+    // Setting a profile up again must not quietly lift its write guard.
+    let guarded = cfg.profiles.get(name).and_then(|old| old.read_only);
+    profile.read_only = profile.read_only.or(guarded);
     cfg.profiles.insert(name.to_owned(), profile);
     if make_default {
         cfg.default_profile = Some(name.to_owned());
@@ -644,6 +652,7 @@ pub(super) fn run_init(global: &GlobalOpts) -> Result<(), CliError> {
         auth_mode,
         api_key,
         api_key_env: None,
+        api_key_file: None,
         host_id: None,
         host_id_env: None,
         username,
@@ -653,6 +662,7 @@ pub(super) fn run_init(global: &GlobalOpts) -> Result<(), CliError> {
         ca_cert: None,
         insecure: Some(insecure),
         timeout: None,
+        read_only: None,
     };
 
     let make_default = confirm_make_default(&cfg, &profile_name)?;
@@ -691,7 +701,7 @@ pub(super) fn run_init(global: &GlobalOpts) -> Result<(), CliError> {
     Ok(())
 }
 
-fn cloud_setup_url(controller: Option<&str>) -> Result<&str, CliError> {
+pub(super) fn cloud_setup_url(controller: Option<&str>) -> Result<&str, CliError> {
     let base = controller
         .unwrap_or(crate::config::DEFAULT_CLOUD_CONTROLLER_URL)
         .trim()
@@ -724,7 +734,7 @@ async fn choose_cloud_profile(
     let host = select_host(ui, &hosts)?;
     ui.step(&format!(
         "Reading sites from {}...",
-        ui.accent(&host.display_name())
+        ui.accent(&printable(&host.display_name()))
     ));
     let sites = cloud::connector_sites(controller, &host.id, key, transport).await?;
     let site = select_site_internal_reference(ui, &sites)?;
@@ -734,6 +744,7 @@ async fn choose_cloud_profile(
         auth_mode: "cloud".into(),
         api_key: None,
         api_key_env: None,
+        api_key_file: None,
         host_id: Some(host.id.clone()),
         host_id_env: None,
         username: None,
@@ -743,8 +754,9 @@ async fn choose_cloud_profile(
         ca_cert: None,
         insecure: None,
         timeout: None,
+        read_only: None,
     };
-    Ok((host.display_name(), profile))
+    Ok((printable(&host.display_name()), profile))
 }
 
 pub(super) async fn run_cloud_setup(global: &GlobalOpts) -> Result<(), CliError> {
@@ -838,15 +850,79 @@ pub(super) fn store_profile_secrets(profile_name: &str, auth_mode: &str) -> Resu
     Ok(())
 }
 
+/// [`store_profile_secrets`] with the secrets piped in, one per line.
+pub(super) fn store_piped_secrets(profile_name: &str, auth_mode: &str) -> Result<(), CliError> {
+    use std::io::Read;
+
+    let invalid = |reason: &str| CliError::Validation {
+        field: "stdin".into(),
+        reason: reason.into(),
+    };
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Err(invalid(
+            "pipe the secret in; it is not read from a terminal, which would show it",
+        ));
+    }
+    let mut piped = String::new();
+    stdin
+        .lock()
+        .take(crate::config::key_file::MAX_KEY_BYTES + 1)
+        .read_to_string(&mut piped)
+        .map_err(|_| invalid("standard input is not text"))?;
+    if u64::try_from(piped.len()).unwrap_or(u64::MAX) > crate::config::key_file::MAX_KEY_BYTES {
+        return Err(invalid("standard input is too long for a secret"));
+    }
+    piped_secrets(&piped, profile_name, auth_mode)
+        .ok_or_else(|| {
+            invalid(if auth_mode == "hybrid" {
+                "a hybrid profile takes two lines: the API key, then the password"
+            } else {
+                "expected one line that holds the secret. An API key has no spaces"
+            })
+        })?
+        .commit(&crate::config::OsKeyring, || Ok(()))?;
+    eprintln!("✓ Secret(s) stored in system keyring for profile '{profile_name}'");
+    Ok(())
+}
+
+/// The keyring entries for `piped`, or none when its lines are not exactly
+/// the secrets that `auth_mode` uses.
+fn piped_secrets(piped: &str, profile_name: &str, auth_mode: &str) -> Option<PendingSecrets> {
+    let api_key = (crate::config::api_key_keyring_key(profile_name), "API key");
+    let password = (
+        crate::config::password_keyring_key(profile_name),
+        "Password",
+    );
+    let entries = match auth_mode {
+        "hybrid" => vec![api_key, password],
+        "integration" | "cloud" => vec![api_key],
+        _ => vec![password],
+    };
+    let lines: Vec<&str> = piped.lines().collect();
+    if lines.len() != entries.len() || lines.iter().any(|line| line.trim().is_empty()) {
+        return None;
+    }
+    let holds_key = !matches!(auth_mode, "session" | "legacy");
+    if holds_key && crate::config::key_file::read_key(lines[0].as_bytes()).is_err() {
+        return None;
+    }
+    let mut secrets = PendingSecrets::default();
+    for ((key, label), secret) in entries.into_iter().zip(lines) {
+        secrets.add(key, label, SecretString::from(secret));
+    }
+    Some(secrets)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
 
     use super::{
         add_profile, cloud_setup_url, finish_wizard, likely_self_signed,
-        next_available_profile_name, slugify_profile_name,
+        next_available_profile_name, piped_secrets, slugify_profile_name,
     };
-    use crate::cli::commands::config_cmd::pending_secrets::PendingSecrets;
+    use crate::cli::commands::config_cmd::pending_secrets::{PendingSecrets, tests::MemoryStore};
     use crate::config::{Config, Profile, SecretStore, SecretStoreError};
 
     /// A keyring for saves that hold no secrets.
@@ -907,6 +983,7 @@ mod tests {
             auth_mode: "cloud".into(),
             api_key: None,
             api_key_env: None,
+            api_key_file: None,
             host_id: Some("host-1".into()),
             host_id_env: None,
             username: None,
@@ -916,6 +993,44 @@ mod tests {
             ca_cert: None,
             insecure: None,
             timeout: None,
+            read_only: None,
+        }
+    }
+
+    #[test]
+    fn piped_secrets_take_one_line_for_each_secret_the_mode_uses() {
+        for (mode, piped, stored) in [
+            ("cloud", "key\n", vec![("lab/api-key", "key")]),
+            ("integration", "key", vec![("lab/api-key", "key")]),
+            (
+                "session",
+                "pass word\r\n",
+                vec![("lab/password", "pass word")],
+            ),
+            (
+                "hybrid",
+                "key\npass\n",
+                vec![("lab/api-key", "key"), ("lab/password", "pass")],
+            ),
+        ] {
+            let store = MemoryStore::default();
+            piped_secrets(piped, "lab", mode)
+                .expect("the lines fit the mode")
+                .commit(&store, || Ok(()))
+                .expect("stored");
+            for (key, secret) in stored {
+                assert_eq!(store.secret(key).as_deref(), Some(secret), "{mode}");
+            }
+        }
+        for (mode, piped) in [
+            ("cloud", ""),
+            ("cloud", "\n"),
+            ("cloud", "key\nother\n"),
+            ("cloud", "two words\n"),
+            ("hybrid", "key\n"),
+            ("hybrid", "key\n\n"),
+        ] {
+            assert!(piped_secrets(piped, "lab", mode).is_none(), "{mode}");
         }
     }
 
@@ -938,6 +1053,16 @@ mod tests {
             "#,
         )
         .expect("sample config parses")
+    }
+
+    /// A wizard run over a guarded profile must not lift its write guard.
+    #[test]
+    fn a_profile_set_up_again_stays_read_only() {
+        let mut cfg = two_profile_config();
+        cfg.profiles.get_mut("lab").expect("lab").read_only = Some(true);
+        add_profile(&mut cfg, "lab", sample_profile(), false);
+        assert_eq!(cfg.profiles["lab"].read_only, Some(true));
+        assert_eq!(cfg.profiles["lab"].auth_mode, "cloud");
     }
 
     /// `config init` adds a profile next to the others; replacing the whole

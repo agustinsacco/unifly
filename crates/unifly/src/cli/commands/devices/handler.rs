@@ -320,14 +320,14 @@ async fn dispatch_port_set(
             .filter(|change| change.after.is_none())
             .count();
         let count = changes.len();
+        let question =
+            format!("Apply {count} port change(s), including {resets} reset(s), on {device}?");
+        if !dry_run && count > 0 && crate::cli::json_error::is_json(&global.output) {
+            // Refuse before the preview: a failed JSON run prints no result.
+            util::require_prompt(&question, global.yes)?;
+        }
         super::preview::show_port_preview(controller, &mac, &changes, global)?;
-        if dry_run
-            || count == 0
-            || !util::confirm(
-                &format!("Apply {count} port change(s), including {resets} reset(s), on {device}?"),
-                global.yes,
-            )?
-        {
+        if dry_run || count == 0 || !util::confirm(&question, global.yes)? {
             return Ok(());
         }
         Some(changes)

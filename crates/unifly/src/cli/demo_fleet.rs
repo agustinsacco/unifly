@@ -70,7 +70,7 @@ pub const SUPPORTED: &[&str] = &[
 const PREVIEWS: &str = "devices port-set --dry-run, firewall policies create --dry-run";
 
 /// Commands that never need a controller and run normally.
-const LOCAL: &[&str] = &["completions", "skill", "tui"];
+const LOCAL: &[&str] = &["completions", "schema", "skill", "tui"];
 
 /// 2026-03-18T15:30Z, the reference instant the demo fleet's own tests pin.
 const OBSERVED_AT_SECS: i64 = 1_773_847_800;
@@ -164,7 +164,9 @@ pub fn refuse(path: &str) -> CliError {
 
 /// Options for the fleet `global` asks for.
 pub fn options(global: &GlobalOpts) -> DemoFleetOptions {
-    DemoFleetOptions::with_seed(global.demo_seed.unwrap_or(DEFAULT_DEMO_SEED))
+    let mut options = DemoFleetOptions::with_seed(global.demo_seed.unwrap_or(DEFAULT_DEMO_SEED));
+    options.read_only = global.read_only == Some(true);
+    options
 }
 
 /// A controller serving the demo fleet. Builds no HTTP clients and reads no

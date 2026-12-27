@@ -62,7 +62,15 @@ These come from the controller when a write is refused, and exit with code 1. Ch
 
 If you use Username/Password or Hybrid and suspect a stale session, try `unifly --no-cache events list`. A fresh login bypasses the cached cookie. API Key mode doesn't use a login cookie.
 
+### "Read-only mode is on"
+
+The command would change a console and was refused before anything was sent (exit code 5). The help line names what turned it on: `--read-only`, `UNIFI_READ_ONLY`, or `read_only` in the profile. See [Read-only mode](@/guide/configuration.md#read-only-mode).
+
 ## Authentication Issues
+
+### The API key file is refused
+
+`api_key_file` must name a file that you own and that nobody else can read. Run the `chmod 600` command in the message. unifly does not try the next key source when the file fails (exit code 2).
 
 ### "Operation '...' is not supported with the current auth mode"
 

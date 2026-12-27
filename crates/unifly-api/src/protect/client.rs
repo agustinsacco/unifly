@@ -16,7 +16,7 @@ use crate::config::{AuthCredentials, ControllerConfig};
 use crate::controller::support::build_transport;
 use crate::error::{Error, body_preview};
 use crate::transport::{
-    api_key_headers, connector_url, retry_after_secs, send_patiently, url_below,
+    WriteMark, api_key_headers, connector_url, retry_after_secs, send_patiently, url_below,
 };
 
 const PREFIX: &str = "/proxy/protect/integration/";
@@ -49,6 +49,8 @@ pub struct ProtectClient {
     /// Set when requests go through the cloud connector.
     cloud_host_id: Option<String>,
     timeout: Duration,
+    read_only: bool,
+    writes: WriteMark,
 }
 
 impl ProtectClient {
@@ -77,6 +79,8 @@ impl ProtectClient {
             base_url: Url::parse(&base)?,
             cloud_host_id,
             timeout: config.timeout,
+            read_only: config.read_only,
+            writes: WriteMark::default(),
         })
     }
 
@@ -174,6 +178,12 @@ impl ProtectClient {
         decode(&answer)
     }
 
+    /// Whether this client has sent a request other than a GET, so the
+    /// console may have changed even when the call failed.
+    pub fn write_sent(&self) -> bool {
+        self.writes.is_set()
+    }
+
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
         decode(&self.send(Method::GET, path, None).await?)
     }
@@ -188,6 +198,10 @@ impl ProtectClient {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Vec<u8>, Error> {
+        let writes = method != Method::GET;
+        if writes && self.read_only {
+            return Err(Error::ReadOnly);
+        }
         let url = url_below(self.base_url.as_str(), path.trim_start_matches('/'))?;
         debug!("{method} {url}");
         let writes = method != Method::GET;
@@ -201,6 +215,9 @@ impl ProtectClient {
         } else {
             request.send().await
         };
+        if writes {
+            self.writes.note(&sent);
+        }
         let response = sent.map_err(transport)?;
         let status = response.status();
         let retry_after = retry_after_secs(response.headers());

@@ -133,6 +133,7 @@ fn setup_for_an_existing_profile_keeps_what_the_wizard_does_not_show() {
          controller = \"https://10.0.0.1\"\n\
          site = \"lab\"\n\
          api_key_env = \"WORK_KEY\"\n\
+         api_key_file = \"~/work.key\"\n\
          ca_cert = \"/etc/ssl/work-ca.pem\"\n\
          timeout = 45\n\
          totp_command = [\"op\", \"item\", \"get\", \"work\", \"--otp\"]\n",
@@ -160,6 +161,10 @@ fn setup_for_an_existing_profile_keeps_what_the_wizard_does_not_show() {
     );
     assert_eq!(work.timeout, Some(45));
     assert_eq!(work.api_key_env.as_deref(), Some("WORK_KEY"));
+    assert_eq!(
+        work.api_key_file.as_deref(),
+        Some(std::path::Path::new("~/work.key"))
+    );
     assert_eq!(work.site, "lab");
     assert_eq!(
         work.totp_command.as_deref(),
@@ -873,6 +878,7 @@ fn launch_flags_prefill_the_steps_that_show_them_and_the_rest_stay_flags() {
             insecure: Some(true),
             timeout: Some(7),
             no_cache: true,
+            read_only: true,
             ..ConnectionOverrides::default()
         },
         ..Session::default()
@@ -918,6 +924,7 @@ fn launch_flags_prefill_the_steps_that_show_them_and_the_rest_stay_flags() {
     };
     assert_eq!(flags.timeout, Some(7));
     assert!(flags.no_cache);
+    assert!(flags.read_only, "setup does not lift the guard");
     assert_eq!(flags.controller, None, "saved in the profile instead");
     assert_eq!(flags.site, None);
 }

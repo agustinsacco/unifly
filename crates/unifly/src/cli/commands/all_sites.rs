@@ -10,43 +10,14 @@ use serde_json::Value;
 
 use super::cloud;
 use crate::cli::args::{GlobalOpts, OutputFormat};
-use crate::cli::demo_fleet;
+use crate::cli::contract;
 use crate::cli::error::CliError;
 use crate::cli::output;
 
-/// Reads that make sense on every console, beside those the demo fleet lists.
-const READS: &[&str] = &[
-    "devices pending",
-    "firewall groups list",
-    "stats device",
-    "stats client",
-    "traffic-lists list",
-    "vpn health",
-    "vpn servers",
-    "vpn status",
-    "vpn tunnels",
-    "protect info",
-    "protect nvr",
-    "protect arm list",
-    "protect cameras list",
-    "protect sensors list",
-    "protect lights list",
-    "protect chimes list",
-    "protect sirens list",
-    "protect speakers list",
-    "protect relays list",
-    "protect viewers list",
-    "protect liveviews list",
-    "protect bridges list",
-    "protect fobs list",
-    "protect link-stations list",
-    "protect alarm-hubs list",
-];
-
-/// Whether `path` may run on every console at once. An allowlist, so a new
-/// command that writes is refused until someone decides otherwise.
+/// Whether `path` may run on every console at once. Its record says so, and
+/// a test keeps commands that write from saying it.
 pub fn supports(path: &str) -> bool {
-    READS.contains(&path) || demo_fleet::SUPPORTED.contains(&path)
+    contract::find(path).is_some_and(|contract| contract.all_sites)
 }
 
 #[derive(Serialize)]
@@ -214,23 +185,7 @@ fn render(
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
-
     use super::*;
-    use crate::cli::args::Cli;
-
-    #[test]
-    fn every_read_is_a_real_command() {
-        let root = Cli::command();
-        for path in READS {
-            let mut command = &root;
-            for part in path.split(' ') {
-                command = command
-                    .find_subcommand(part)
-                    .unwrap_or_else(|| panic!("`{path}` is not a command"));
-            }
-        }
-    }
 
     #[test]
     fn writes_are_refused() {

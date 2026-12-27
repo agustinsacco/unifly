@@ -25,7 +25,7 @@ Q1 -->|"No API key<br/>available"| SESSION["Username/Password Mode"]
 {% </mermaid> %}
 
 {% <tip title="Recommended"> %}
-**API Key mode** is the right default on UniFi OS controllers. A single Integration API key reaches both the Integration API and the Session API HTTP endpoints, covering almost every CLI command without a username or password. The dashboard refreshes by polling. For live WebSocket events, use Hybrid or Username/Password.
+**API Key mode** is the right default on UniFi OS controllers. A single Integration API key reaches both the Integration API and the Session API HTTP endpoints, and the cameras in UniFi Protect, covering almost every CLI command without a username or password. The dashboard refreshes by polling. For live WebSocket events, use Hybrid or Username/Password.
 {% </tip> %}
 
 ## API Key
@@ -108,8 +108,11 @@ unifly uses the first value it finds:
 | ----- | -------------------------------- | --------------------------- |
 | 1     | `--api-key` or `UNIFI_API_KEY`   | `UNIFI_PASSWORD`            |
 | 2     | The variable `api_key_env` names | `password` in `config.toml` |
-| 3     | `api_key` in `config.toml`       | OS keyring                  |
-| 4     | OS keyring                       |                             |
+| 3     | The file `api_key_file` names    | OS keyring                  |
+| 4     | `api_key` in `config.toml`       |                             |
+| 5     | OS keyring                       |                             |
+
+A key file that cannot be used is an error. unifly does not go on to the next source.
 
 **Explicit config beats the keyring**, so editing a plaintext value in `config.toml` is never silently overridden by a stale keyring entry from an earlier `config init`.
 
@@ -120,6 +123,7 @@ To update keyring entries, run one of the commands below. Hybrid profiles prompt
 ```bash
 unifly config set-password              # Updates the default profile
 unifly config set-password --profile office  # Updates a specific profile
+unifly config set-password office --stdin < key.txt  # From a script
 ```
 
 ## Environment Variables

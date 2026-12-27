@@ -4,6 +4,7 @@
 //! and translation to `unifly_api::ControllerConfig`.
 
 mod controller;
+pub(crate) mod key_file;
 mod persistence;
 mod redaction;
 #[cfg(feature = "cli")]
@@ -21,7 +22,7 @@ use figment::{
     Figment,
     providers::{Format, Serialized, Toml},
 };
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -227,7 +228,7 @@ fn default_effects() -> bool {
 }
 
 /// A named controller profile.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Profile {
     /// Controller base URL (e.g., "https://192.168.1.1").
     #[serde(default)]
@@ -246,6 +247,11 @@ pub struct Profile {
 
     /// Environment variable name containing the API key.
     pub api_key_env: Option<String>,
+
+    /// File holding the API key and nothing else, readable by its owner
+    /// only. `~` expands, and a relative path starts at the directory of
+    /// `config.toml`.
+    pub api_key_file: Option<PathBuf>,
 
     /// Host/console ID for cloud connector mode.
     pub host_id: Option<String>,
@@ -294,6 +300,10 @@ pub struct Profile {
 
     /// Override timeout.
     pub timeout: Option<u64>,
+
+    /// Refuse commands that change the console. A guard against mistakes,
+    /// not a security boundary: the credentials keep their full access.
+    pub read_only: Option<bool>,
 }
 
 impl std::fmt::Debug for Profile {
@@ -307,6 +317,7 @@ impl std::fmt::Debug for Profile {
             .field("auth_mode", &self.auth_mode)
             .field("api_key", &masked(&self.api_key))
             .field("api_key_env", &self.api_key_env)
+            .field("api_key_file", &self.api_key_file)
             .field("host_id", &self.host_id)
             .field("host_id_env", &self.host_id_env)
             .field("username", &self.username)
@@ -319,6 +330,7 @@ impl std::fmt::Debug for Profile {
             .field("ca_cert", &self.ca_cert)
             .field("insecure", &self.insecure)
             .field("timeout", &self.timeout)
+            .field("read_only", &self.read_only)
             .finish()
     }
 }
@@ -502,7 +514,7 @@ fn value_is_safe_to_show(path: &[String]) -> bool {
         "effects",
         "chart_quality",
     ];
-    const PROFILE: [&str; 11] = [
+    const PROFILE: [&str; 12] = [
         "controller",
         "site",
         "auth_mode",
@@ -514,6 +526,7 @@ fn value_is_safe_to_show(path: &[String]) -> bool {
         "ca_cert",
         "insecure",
         "timeout",
+        "read_only",
     ];
     const DEMO: [&str; 2] = ["enabled", "show"];
 
@@ -797,11 +810,68 @@ impl SecretStore for OsKeyring {
 
 /// Resolve an API key from the credential chain (no CLI flag step).
 ///
-/// Precedence: explicit env var (`api_key_env`) → explicit config plaintext
-/// (`api_key`) → system keyring. Explicit config beats the keyring so that
-/// editing `api_key = "..."` in config.toml is not silently overridden by a
-/// stale keyring entry from a previous `config init`.
+/// Precedence: explicit env var (`api_key_env`) → key file (`api_key_file`)
+/// → explicit config plaintext (`api_key`) → system keyring. Explicit config
+/// beats the keyring so that editing `api_key = "..."` in config.toml is not
+/// silently overridden by a stale keyring entry from a previous
+/// `config init`. An unset variable falls through to the next source, but a
+/// key file that cannot be used is an error: another key must not quietly
+/// stand in for it.
 pub fn resolve_api_key(profile: &Profile, profile_name: &str) -> Result<SecretString, ConfigError> {
+    find_api_key(profile, profile_name).inspect(note_secret)
+}
+
+/// Secrets read for a connection, so that no error can repeat one.
+static SECRETS_IN_USE: std::sync::Mutex<Vec<SecretString>> = std::sync::Mutex::new(Vec::new());
+
+/// Keep `secret` out of the errors this process prints.
+pub fn note_secret(secret: &SecretString) {
+    if let Ok(mut known) = SECRETS_IN_USE.lock()
+        && !known
+            .iter()
+            .any(|other| other.expose_secret() == secret.expose_secret())
+    {
+        known.push(secret.clone());
+    }
+}
+
+pub(crate) fn secrets_in_use() -> Vec<String> {
+    SECRETS_IN_USE.lock().map_or_else(
+        |_| Vec::new(),
+        |known| {
+            known
+                .iter()
+                .map(|secret| secret.expose_secret().to_owned())
+                .collect()
+        },
+    )
+}
+
+/// Where a profile's API key comes from, the first that applies.
+pub enum ApiKeySource<'a> {
+    /// The variable that `api_key_env` names, when it is set.
+    Variable(&'a str),
+    File(&'a Path),
+    Config,
+    Keyring,
+}
+
+/// The one order of precedence, for the lookup and for what is said about it.
+pub fn api_key_source(profile: &Profile) -> ApiKeySource<'_> {
+    if let Some(name) = &profile.api_key_env
+        && std::env::var(name).is_ok()
+    {
+        ApiKeySource::Variable(name)
+    } else if let Some(file) = &profile.api_key_file {
+        ApiKeySource::File(file)
+    } else if profile.api_key.is_some() {
+        ApiKeySource::Config
+    } else {
+        ApiKeySource::Keyring
+    }
+}
+
+fn find_api_key(profile: &Profile, profile_name: &str) -> Result<SecretString, ConfigError> {
     // 1. Profile's api_key_env → env var lookup
     if let Some(ref env_name) = profile.api_key_env
         && let Ok(val) = std::env::var(env_name)
@@ -814,13 +884,24 @@ pub fn resolve_api_key(profile: &Profile, profile_name: &str) -> Result<SecretSt
         return Ok(SecretString::from(val));
     }
 
-    // 2. Explicit plaintext in config
+    // 2. Profile's api_key_file
+    if let Some(ref file) = profile.api_key_file {
+        let path = key_file::resolve_path(file);
+        let key = key_file::read(&path).map_err(|reason| ConfigError::Validation {
+            field: "api_key_file".into(),
+            reason,
+        })?;
+        tracing::debug!(profile = profile_name, "resolved api_key from file");
+        return Ok(key);
+    }
+
+    // 3. Explicit plaintext in config
     if let Some(ref key) = profile.api_key {
         tracing::debug!(profile = profile_name, "resolved api_key from config");
         return Ok(SecretString::from(key.clone()));
     }
 
-    // 3. System keyring
+    // 4. System keyring
     if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &api_key_keyring_key(profile_name))
         && let Ok(secret) = entry.get_password()
     {
@@ -861,6 +942,13 @@ pub fn resolve_host_id(profile: &Profile) -> Result<String, ConfigError> {
 /// `password = "..."` in config.toml is not silently overridden by a stale
 /// keyring entry.
 pub fn resolve_session_credentials(
+    profile: &Profile,
+    profile_name: &str,
+) -> Result<(String, SecretString), ConfigError> {
+    find_session_credentials(profile, profile_name).inspect(|(_, password)| note_secret(password))
+}
+
+fn find_session_credentials(
     profile: &Profile,
     profile_name: &str,
 ) -> Result<(String, SecretString), ConfigError> {
@@ -1027,6 +1115,7 @@ mod tests {
             auth_mode: "cloud".into(),
             api_key: Some("cloud-key".into()),
             api_key_env: None,
+            api_key_file: None,
             host_id: Some(
                 "70A7419783ED0000000006797F060000000006C719490000000062ABD4EA:1261206302".into(),
             ),
@@ -1038,6 +1127,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: Some(45),
+            read_only: None,
         }
     }
 
@@ -1379,6 +1469,34 @@ mod tests {
         let secret = resolve_api_key(&profile, "cloud").expect("config api_key should resolve");
 
         assert_eq!(secret.expose_secret(), "explicit-config-key");
+    }
+
+    #[test]
+    fn resolve_api_key_puts_the_key_file_between_the_variable_and_the_config() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("site-manager.key");
+        std::fs::write(&path, "file-key\n").expect("key file");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        }
+        let mut profile = cloud_profile();
+        profile.api_key = Some("config-key".into());
+        profile.api_key_file = Some(path.clone());
+        // Any variable that is set will do; tests cannot set one.
+        profile.api_key_env = Some("PATH".into());
+        let key = |profile: &Profile| {
+            resolve_api_key(profile, "cloud").map(|key| key.expose_secret().to_owned())
+        };
+
+        assert_eq!(key(&profile).ok(), std::env::var("PATH").ok());
+        profile.api_key_env = Some("UNIFLY_TEST_UNSET_KEY".into());
+        assert_eq!(key(&profile).ok().as_deref(), Some("file-key"));
+
+        std::fs::remove_file(&path).expect("remove");
+        let error = key(&profile).expect_err("no other key may stand in");
+        assert!(error.to_string().contains(&path.display().to_string()));
     }
 
     /// Only a keyring that cannot be used at all justifies the plaintext

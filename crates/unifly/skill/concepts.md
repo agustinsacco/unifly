@@ -13,6 +13,7 @@ codes. This topic covers what sits behind them.
   site settings, backups, admins, WiFi and client diagnostics, and every other VPN
   command.
 - **Live events** (needs a password): `events watch`.
+- **Protect** (needs an API key): everything under `protect`.
 - **Site Manager** (needs its own API key): everything under `cloud`.
 
 A self-hosted controller, unlike UniFi OS, may refuse an API key on Session
@@ -40,16 +41,24 @@ A value resolves from its flag or environment variable, then the profile, then
 `[defaults]`, then the built-in fallback (30-second timeout, TLS verified).
 `[defaults]` also sets `output` and `color`, so a script that omits `-o` may not
 get a table.
-Three cases differ:
+Four cases differ:
 
 - A `username` in the profile wins over `UNIFI_USERNAME`.
 - `UNIFI_PASSWORD` wins over the profile and the keyring.
+- An API key comes from `--api-key` or `UNIFI_API_KEY`, then the variable that
+  `api_key_env` names, then the file that `api_key_file` names, then `api_key`,
+  then the keyring. A key file that cannot be used is an error, not a fallback.
 - An `api_key` or `password` written in the profile wins over its keyring entry.
 
 Connection variables start with `UNIFI_`: `UNIFI_PROFILE`, `UNIFI_URL`,
 `UNIFI_SITE`, `UNIFI_API_KEY`, `UNIFI_USERNAME`, `UNIFI_PASSWORD`,
-`UNIFI_HOST_ID`, `UNIFI_TIMEOUT`, and `UNIFI_INSECURE`. A `UNIFLY_` variable
+`UNIFI_HOST_ID`, `UNIFI_TIMEOUT`, `UNIFI_INSECURE`, and `UNIFI_READ_ONLY`. A `UNIFLY_` variable
 only affects display, update checks, or installation.
+
+Read-only mode is on when `--read-only`, `UNIFI_READ_ONLY`, or the profile's
+`read_only` says so; one cannot turn off another. It prevents mistakes. It is not
+a security boundary, because the key keeps its full access: for a hard limit, use
+a key with read access only.
 
 Keep TLS verification on and set `ca_cert` for a private CA. A profile's
 `ca_cert` overrides an inherited `defaults.insecure = true`, and

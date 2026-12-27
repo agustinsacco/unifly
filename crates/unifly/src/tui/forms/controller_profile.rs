@@ -175,6 +175,7 @@ pub(crate) struct ControllerProfileDraft {
     pub(crate) auth_mode: AuthMode,
     pub(crate) api_key: LineInput,
     pub(crate) api_key_env: Option<String>,
+    pub(crate) api_key_file: Option<PathBuf>,
     pub(crate) host_id: LineInput,
     pub(crate) host_id_env: Option<String>,
     pub(crate) username: LineInput,
@@ -436,6 +437,7 @@ pub(crate) struct LoadedProfileFields {
     /// The connector address of a profile that was loaded as a cloud
     /// profile, which may be empty (the default connector).
     cloud_controller: Option<String>,
+    read_only: Option<bool>,
 }
 
 impl Default for ControllerProfileDraft {
@@ -445,6 +447,7 @@ impl Default for ControllerProfileDraft {
             auth_mode: AuthMode::ApiKey,
             api_key: LineInput::default(),
             api_key_env: None,
+            api_key_file: None,
             host_id: LineInput::default(),
             host_id_env: None,
             username: LineInput::default(),
@@ -477,6 +480,7 @@ impl ControllerProfileDraft {
             auth_mode: auth_mode.unwrap_or(AuthMode::ApiKey),
             api_key: text(&profile.api_key),
             api_key_env: profile.api_key_env.clone(),
+            api_key_file: profile.api_key_file.clone(),
             host_id: text(&profile.host_id),
             host_id_env: profile.host_id_env.clone(),
             username: text(&profile.username),
@@ -507,6 +511,7 @@ impl ControllerProfileDraft {
                 totp_command: profile.totp_command.clone(),
                 insecure: profile.insecure,
                 cloud_controller: is_cloud.then(|| profile.controller.clone()),
+                read_only: profile.read_only,
             }),
             api_key_origin: if profile.api_key.is_some() {
                 SecretOrigin::Config
@@ -775,6 +780,7 @@ impl ControllerProfileDraft {
     fn has_api_key(&self) -> bool {
         !self.api_key.text().trim().is_empty()
             || self.api_key_origin == SecretOrigin::Keyring
+            || self.api_key_file.is_some()
             || self
                 .api_key_env
                 .as_deref()
@@ -831,8 +837,14 @@ impl ControllerProfileDraft {
     pub(crate) fn secret_source(&self, field: DraftField) -> Option<String> {
         match field {
             DraftField::ApiKey if self.api_key.is_empty() => {
-                if let Some(name) = self.api_key_env.as_deref().filter(|name| !name.is_empty()) {
+                let env = self.api_key_env.as_deref().filter(|name| !name.is_empty());
+                if let Some(name) = env
+                    && (self.api_key_file.is_none() || std::env::var_os(name).is_some())
+                {
                     return Some(env_source(name));
+                }
+                if let Some(file) = &self.api_key_file {
+                    return Some(format!("from {}; type to replace", file_label(file)));
                 }
                 (self.api_key_origin == SecretOrigin::Keyring)
                     .then(|| "stored in keyring; type to replace".to_owned())
@@ -849,9 +861,10 @@ impl ControllerProfileDraft {
         }
     }
 
-    /// The environment variable that still supplies `field` although the
-    /// field shows a value: the profile sets both, and the variable wins
-    /// while it is set. Typing another value replaces the variable.
+    /// The environment variable or key file that still supplies `field`
+    /// although the field shows a value: the profile sets both, and the
+    /// variable wins while it is set, then the file. Typing another value
+    /// replaces them.
     pub(crate) fn env_in_use(&self, field: DraftField) -> Option<String> {
         let loaded = self.loaded.as_ref()?;
         let (input, stored, env) = match field {
@@ -859,11 +872,16 @@ impl ControllerProfileDraft {
             DraftField::HostId => (&self.host_id, &loaded.host_id, &self.host_id_env),
             _ => return None,
         };
-        let name = env.as_deref().filter(|name| !name.trim().is_empty())?;
-        (!input.is_empty()
-            && as_loaded(input, stored.as_deref())
-            && std::env::var_os(name).is_some())
-        .then(|| format!("${name} is used while it is set"))
+        if input.is_empty() || !as_loaded(input, stored.as_deref()) {
+            return None;
+        }
+        if let Some(name) = env.as_deref().filter(|name| !name.trim().is_empty())
+            && std::env::var_os(name).is_some()
+        {
+            return Some(format!("${name} is used while it is set"));
+        }
+        let file = self.api_key_file.as_deref()?;
+        (field == DraftField::ApiKey).then(|| format!("{} is used instead", file_label(file)))
     }
 
     /// The profile to connect with: typed credentials inline, and those
@@ -879,6 +897,12 @@ impl ControllerProfileDraft {
         let loaded = self.loaded.clone().unwrap_or_default();
         let mode = self.auth_mode;
         let is_cloud = mode == AuthMode::Cloud;
+        // A key typed in place of the stored one is the one in use.
+        let api_key_file = self.api_key_file.clone().filter(|_| {
+            !mode.uses_api_key()
+                || self.api_key.text().trim().is_empty()
+                || as_loaded(&self.api_key, loaded.api_key.as_deref())
+        });
         let (api_key, api_key_env) = if mode.uses_api_key() {
             with_env(&self.api_key, loaded.api_key, self.api_key_env.clone())
         } else {
@@ -903,6 +927,7 @@ impl ControllerProfileDraft {
             auth_mode: mode.config_value().to_string(),
             api_key,
             api_key_env,
+            api_key_file,
             host_id,
             host_id_env,
             username,
@@ -912,6 +937,7 @@ impl ControllerProfileDraft {
             ca_cert: self.ca_cert_path(),
             insecure: self.insecure_to_save(),
             timeout: self.timeout.text().trim().parse().ok(),
+            read_only: loaded.read_only,
         }
     }
 
@@ -976,6 +1002,12 @@ pub(crate) fn keyring_holds(profile_name: &str, store: &dyn SecretStore) -> (boo
         holds(api_key_keyring_key(profile_name)),
         holds(password_keyring_key(profile_name)),
     )
+}
+
+/// How a key file is named in a form, where a whole path would not fit.
+fn file_label(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    format!("file {}", name.to_string_lossy())
 }
 
 /// How a value read from the environment variable `name` is described.
@@ -1237,6 +1269,7 @@ mod tests {
             auth_mode: "cloud".into(),
             api_key: Some("cloud-key".into()),
             api_key_env: None,
+            api_key_file: None,
             host_id: Some("console-123".into()),
             host_id_env: None,
             username: None,
@@ -1246,6 +1279,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
         };
 
         let draft = ControllerProfileDraft::from_profile(&profile);
@@ -1267,6 +1301,7 @@ mod tests {
             auth_mode: "cloud".into(),
             api_key: None,
             api_key_env: Some("UNIFI_CLOUD_API_KEY".into()),
+            api_key_file: None,
             host_id: None,
             host_id_env: Some("UNIFI_HOST_ID".into()),
             username: None,
@@ -1276,6 +1311,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
         };
 
         let draft = ControllerProfileDraft::from_profile(&profile);
@@ -1299,6 +1335,7 @@ mod tests {
                 auth_mode: "hybrid".into(),
                 api_key: Some("api-key".into()),
                 api_key_env: None,
+                api_key_file: None,
                 host_id: None,
                 host_id_env: None,
                 username: Some("bliss".into()),
@@ -1314,9 +1351,11 @@ mod tests {
                 ca_cert: Some("/etc/ssl/certs/unifi-ca.pem".into()),
                 insecure,
                 timeout: Some(45),
+                read_only: Some(true),
             };
 
             let saved = ControllerProfileDraft::from_profile(&profile).to_profile();
+            assert_eq!(saved.read_only, Some(true));
 
             assert_eq!(
                 toml::to_string(&saved).expect("profile serializes"),
@@ -1468,6 +1507,35 @@ mod tests {
         assert_eq!(saved.api_key_env.as_deref(), Some("UNIFLY_TEST_UNSET_KEY"));
     }
 
+    /// A key file is kept by a save that leaves the key alone, as the
+    /// variable is, and is named wherever the key in use is.
+    #[test]
+    fn an_untouched_key_keeps_the_file_it_comes_from() {
+        let mut profile = hybrid_profile(None, Some("p"));
+        profile.api_key_file = Some("~/keys/unifi.key".into());
+        let mut draft = ControllerProfileDraft::from_profile(&profile);
+
+        assert_eq!(draft.validate_credentials(), Ok(()));
+        assert_eq!(toml_of(&draft.to_profile()), toml_of(&profile));
+        let source = draft.secret_source(DraftField::ApiKey).expect("source");
+        assert!(source.contains("file unifi.key"), "{source}");
+
+        draft.auth_mode = AuthMode::Session;
+        assert_eq!(draft.to_profile().api_key_file, profile.api_key_file);
+        draft.auth_mode = AuthMode::Hybrid;
+
+        draft.api_key.set("typed-key");
+        assert_eq!(draft.to_profile().api_key_file, None);
+        draft.api_key.clear();
+        assert_eq!(draft.to_profile().api_key_file, profile.api_key_file);
+
+        profile.api_key = Some("config-key".into());
+        let draft = ControllerProfileDraft::from_profile(&profile);
+        assert_eq!(toml_of(&draft.to_profile()), toml_of(&profile));
+        let tag = draft.env_in_use(DraftField::ApiKey).expect("tag");
+        assert!(tag.contains("unifi.key"), "{tag}");
+    }
+
     /// Switching the auth mode must not erase the credentials of the mode
     /// left behind: they are not shown, so they are not the form's to drop.
     #[test]
@@ -1589,6 +1657,7 @@ mod tests {
             auth_mode: "hybrid".into(),
             api_key: api_key.map(Into::into),
             api_key_env: None,
+            api_key_file: None,
             host_id: None,
             host_id_env: None,
             username: Some("bliss".into()),
@@ -1598,6 +1667,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(true),
             timeout: None,
+            read_only: None,
         }
     }
 
@@ -1956,6 +2026,7 @@ mod tests {
             auth_mode: "session".into(),
             api_key: None,
             api_key_env: None,
+            api_key_file: None,
             host_id: None,
             host_id_env: None,
             username: Some("bliss".into()),
@@ -1965,6 +2036,7 @@ mod tests {
             ca_cert: None,
             insecure: Some(false),
             timeout: None,
+            read_only: None,
         };
 
         let draft = ControllerProfileDraft::from_profile(&profile);
