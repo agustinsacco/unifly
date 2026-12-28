@@ -1,9 +1,9 @@
 #!/bin/sh
 # unifly installer
-# Usage: curl -fsSL https://raw.githubusercontent.com/hyperb1iss/unifly/main/install.sh | sh
+# Usage: curl -fsSL https://raw.githubusercontent.com/agustinsacco/unifly/main/install.sh | sh
 set -e
 
-REPO="hyperb1iss/unifly"
+REPO="agustinsacco/unifly"
 BINARY="unifly"
 
 # Colors (if terminal supports them)
@@ -31,18 +31,18 @@ detect_platform() {
     case "$OS" in
         linux)  PLATFORM="linux" ;;
         darwin) PLATFORM="macos" ;;
-        *)      error "Unsupported OS: $OS (use cargo install unifly instead)" ;;
+        *)      error "Unsupported OS: $OS (use cargo install --locked --git https://github.com/agustinsacco/unifly unifly instead)" ;;
     esac
 
     case "$ARCH" in
         x86_64|amd64)   ARCH_SUFFIX="amd64" ;;
         aarch64|arm64)  ARCH_SUFFIX="arm64" ;;
-        *)              error "Unsupported architecture: $ARCH (use cargo install unifly instead)" ;;
+        *)              error "Unsupported architecture: $ARCH (use cargo install --locked --git https://github.com/agustinsacco/unifly unifly instead)" ;;
     esac
 
     # macOS only ships arm64 builds
     if [ "$PLATFORM" = "macos" ] && [ "$ARCH_SUFFIX" = "amd64" ]; then
-        error "There is no prebuilt binary for Intel Macs (use cargo install unifly instead)"
+        error "There is no prebuilt binary for Intel Macs (use cargo install --locked --git https://github.com/agustinsacco/unifly unifly instead)"
     fi
 
     ASSET="${BINARY}-${PLATFORM}-${ARCH_SUFFIX}"
@@ -102,7 +102,7 @@ verify() {
     TARGET="${INSTALL_DIR}/${BINARY}"
     if ! INSTALLED_VERSION=$("$TARGET" --version 2>&1); then
         warn "$INSTALLED_VERSION"
-        error "${TARGET} was installed but does not run on this system. Build it here instead: cargo install unifly"
+        error "${TARGET} was installed but does not run on this system. Build it here instead: cargo install --locked --git https://github.com/agustinsacco/unifly unifly"
     fi
     ok "Installed ${INSTALLED_VERSION}"
 

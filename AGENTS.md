@@ -707,6 +707,23 @@ line.
 
 ## Release Workflow
 
+### This fork (`agustinsacco/unifly`)
+
+Pushing a tag publishes binaries to the fork's GitHub Releases, through
+`.github/workflows/fork-release.yml`, and nowhere else.
+
+1. On a branch, run `just changelog-cut X.Y.Z-fork.N`. Set the same version in
+   `Cargo.toml` (twice) and the three plugin manifests, then run
+   `cargo update -w`.
+2. Merge it, and wait for CI/CD to pass on `main`.
+3. Tag that commit `vX.Y.Z-fork.N` and push the tag.
+
+The workflow refuses a tag that does not match the version, is not on `main`,
+has no changelog notes, or has no passing CI. The rest of this section is the
+original project's process. Its publishing jobs do not run in a fork.
+
+### The original project
+
 Releases use the shared workflow at
 `hyperb1iss/shared-workflows/.github/workflows/rust-release.yml`.
 
@@ -752,7 +769,7 @@ Recovering a failed release depends on how far it got:
   to publish again and fail, because `cargo publish` rejects a version
   that already exists.
 
-Pushing a tag by hand does not release anything.
+In the original project, pushing a tag by hand does not release anything.
 
 ---
 

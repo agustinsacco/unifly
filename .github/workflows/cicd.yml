@@ -60,7 +60,9 @@ jobs:
   # ── Build Artifacts ────────────────────────────────────────────
   build-artifacts:
     name: Build (${{ matrix.build }})
-    if: startsWith(github.ref, 'refs/tags/')
+    # The jobs below publish to the original project's accounts. A fork uses
+    # fork-release.yml.
+    if: startsWith(github.ref, 'refs/tags/') && github.repository == 'hyperb1iss/unifly'
     needs: [ci, windows-smoke, maintainability]
     runs-on: ${{ matrix.os }}
     strategy:

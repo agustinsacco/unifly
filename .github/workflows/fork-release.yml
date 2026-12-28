@@ -1,0 +1,141 @@
+name: Fork Release
+
+# Publishes binaries to this fork's GitHub Releases and nowhere else. Push a
+# tag such as v0.19.0-fork.1 to release. A pull request that changes this file
+# builds the same binaries without publishing them.
+on:
+  push:
+    tags: ["v*-fork.*"]
+  pull_request:
+    paths: [".github/workflows/fork-release.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Check the version
+    if: github.repository != 'hyperb1iss/unifly'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag names the version, on main, with notes
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          scripts/release-notes.sh "$version" > /dev/null
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]] ||
+              { echo "tag $GITHUB_REF_NAME is not version $version"; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main ||
+              { echo "the tag is not on main"; exit 1; }
+          fi
+      - name: CI passed on this commit
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow cicd.yml \
+            --branch main --commit "$(git rev-parse HEAD)" --status success \
+            --json databaseId --jq length)
+          [[ "$passed" -gt 0 ]] ||
+            { echo "wait for CI/CD to pass on main, then rerun this job"; exit 1; }
+
+  build:
+    name: Build (${{ matrix.build }})
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - build: linux-amd64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            glibc: "2.28"
+          - build: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            glibc: "2.28"
+          - build: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+          - build: windows-amd64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            suffix: .exe
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install system dependencies
+        if: matrix.glibc
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config lld
+      - name: Build
+        if: "!matrix.glibc"
+        run: cargo build -p unifly --release --locked --target ${{ matrix.target }}
+      # Zig links against the oldest glibc we support, whatever the runner has.
+      - name: Install Zig
+        if: matrix.glibc
+        uses: mlugg/setup-zig@v2.2.1
+        with:
+          version: 0.17.1
+      - name: Install cargo-zigbuild
+        if: matrix.glibc
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild@0.24.0
+      - name: Build against an old glibc
+        if: matrix.glibc
+        run: cargo zigbuild -p unifly --release --locked --target ${{ matrix.target }}.${{ matrix.glibc }}
+      - name: Start it on the oldest supported glibc
+        if: matrix.glibc
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/target/${{ matrix.target }}/release/unifly:/unifly:ro" \
+            almalinux:8 /unifly --demo-fleet devices list
+      - name: Start it and name it
+        run: |
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/unifly${{ matrix.suffix }}" \
+            "dist/unifly-${{ matrix.build }}${{ matrix.suffix }}"
+          "dist/unifly-${{ matrix.build }}${{ matrix.suffix }}" --version
+          "dist/unifly-${{ matrix.build }}${{ matrix.suffix }}" --demo-fleet devices list
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unifly-${{ matrix.build }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish to GitHub Releases
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          scripts/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+          (cd dist && sha256sum unifly-* > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --latest --title "unifly ${GITHUB_REF_NAME#v}" --notes-file notes.md

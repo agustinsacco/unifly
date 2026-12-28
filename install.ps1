@@ -8,7 +8,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$Repo = "hyperb1iss/unifly"
+$Repo = "agustinsacco/unifly"
 $Binary = "unifly.exe"
 $Asset = "unifly-windows-amd64.exe"
 
@@ -123,6 +123,14 @@ $pathUpdated = Ensure-PathContains -PathEntry $resolvedInstallDir
 $installedVersion = & $binaryPath --version
 
 Write-Ok "Installed $installedVersion"
+
+# A copy that an earlier PATH entry holds, such as Cargo's, runs instead.
+$found = Get-Command unifly -CommandType Application -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($found -and $found.Source -ne $binaryPath) {
+    Write-Warn "Your shell runs another copy first: $($found.Source)"
+}
+
 Install-AgentSkill -BinaryPath $binaryPath
 
 if ($pathUpdated) {

@@ -34,13 +34,15 @@ This is a fork of [hyperb1iss/unifly](https://github.com/hyperb1iss/unifly), whi
 
 ## Install
 
-You need [Rust](https://rustup.rs) 1.94 or newer. On Linux, also install `lld`, `pkg-config`, and the D-Bus headers (`libdbus-1-dev` on Debian and Ubuntu).
-
 ```bash
-cargo install --locked --git https://github.com/agustinsacco/unifly unifly
+curl -fsSL https://raw.githubusercontent.com/agustinsacco/unifly/main/install.sh | sh    # Linux and macOS
 ```
 
-The original project's Homebrew, AUR, crates.io, and script installers give you unifly **without** the features listed above. The fork has no prebuilt binaries yet.
+```powershell
+irm https://raw.githubusercontent.com/agustinsacco/unifly/main/install.ps1 | iex         # Windows
+```
+
+This installs the latest [release](https://github.com/agustinsacco/unifly/releases) and the agent skill. See [Installation](docs/content/guide/installation.md) to build with Cargo or pick a directory. The original project's Homebrew, AUR, and crates.io packages do **not** have the features above.
 
 Try it with no hardware and no key:
 

@@ -2,15 +2,15 @@
 # Move the CHANGELOG's [Unreleased] notes under a dated version heading,
 # open a fresh empty [Unreleased], and update the compare links.
 #
-# Usage: scripts/changelog-cut.sh <X.Y.Z> [YYYY-MM-DD] [CHANGELOG path]
+# Usage: scripts/changelog-cut.sh <X.Y.Z[-fork.N]> [YYYY-MM-DD] [CHANGELOG path]
 set -euo pipefail
 
 version="${1:-}"
 date="${2:-$(date -u +%Y-%m-%d)}"
 changelog="${3:-CHANGELOG.md}"
 
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "usage: $0 <X.Y.Z> [YYYY-MM-DD] [CHANGELOG path]" >&2
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-fork\.[0-9]+)?$ ]]; then
+  echo "usage: $0 <X.Y.Z[-fork.N]> [YYYY-MM-DD] [CHANGELOG path]" >&2
   exit 2
 fi
 if [[ ! "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
@@ -21,7 +21,7 @@ if [[ ! -f "$changelog" ]]; then
   echo "error: $changelog not found" >&2
   exit 1
 fi
-if grep -q "^## \[$version\]" "$changelog"; then
+if grep -qF "## [$version]" "$changelog"; then
   echo "error: $changelog already has a [$version] section" >&2
   exit 1
 fi
@@ -52,7 +52,7 @@ awk -v version="$version" -v date="$date" '
 
   # Compare links: Unreleased now starts at the new tag, and the new
   # version spans from the previous tag to it.
-  /^\[Unreleased\]: .*\/compare\/v[0-9.]+\.\.\.HEAD$/ {
+  /^\[Unreleased\]: .*\/compare\/v[0-9.]+(-fork\.[0-9]+)?\.\.\.HEAD$/ {
     base = $0
     sub(/^\[Unreleased\]: /, "", base)
     sub(/\/compare\/.*/, "", base)
