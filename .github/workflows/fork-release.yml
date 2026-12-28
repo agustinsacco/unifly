@@ -183,7 +183,13 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --output old
-          { sed '/  unifly-macos-arm64$/d' old; sha256sum unifly-macos-arm64; } > SHA256SUMS
+          tag=(--repo "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME")
+          gh release upload "${tag[@]}" unifly-macos-arm64 --clobber
+          # Built from the released files, so a rerun works even if an earlier
+          # one lost SHA256SUMS while it replaced it.
+          for file in unifly-linux-amd64 unifly-linux-arm64 unifly-windows-amd64.exe; do
+            gh release download "${tag[@]}" --pattern "$file"
+          done
+          sha256sum unifly-* > SHA256SUMS
           cat SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" unifly-macos-arm64 SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "${tag[@]}" SHA256SUMS --clobber

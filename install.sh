@@ -48,13 +48,16 @@ detect_platform() {
     ASSET="${BINARY}-${PLATFORM}-${ARCH_SUFFIX}"
 }
 
-# Get latest version
+# Get the newest version that has a binary for this platform. The Mac binary
+# can reach a release hours after the others.
 get_latest_version() {
-    VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
-        | grep '"tag_name"' | head -1 | sed 's/.*"tag_name": *"//;s/".*//')
+    RELEASES=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=30") || RELEASES=""
+    VERSION=$(printf '%s\n' "$RELEASES" \
+        | grep -o "/${REPO}/releases/download/[^/\"]*/${ASSET}\"" \
+        | sed 's|.*/download/||;s|/.*||;1q')
 
     if [ -z "$VERSION" ]; then
-        error "Failed to fetch latest version from GitHub"
+        error "Found no ${ASSET} at https://github.com/${REPO}/releases"
     fi
 }
 

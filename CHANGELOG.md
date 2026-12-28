@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A release no longer waits for its Mac binary, which is added when it is built.
+  Until then, `install.sh` installs the newest release that has one.
+
 ## [0.19.0-fork.1] - 2026-12-27
 
 The first release of this fork. It is unifly 0.18.0 with the changes below.
