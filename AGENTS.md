@@ -717,6 +717,9 @@ Pushing a tag publishes binaries to the fork's GitHub Releases, through
    `cargo update -w`.
 2. Merge it, and wait for CI/CD to pass on `main`.
 3. Tag that commit `vX.Y.Z-fork.N` and push the tag.
+4. Check that the release has `unifly-macos-arm64`. The other binaries publish
+   without it, because GitHub is often short of Mac runners. If the Mac build
+   was cancelled, run `gh run rerun <run-id> --failed` until it gets one.
 
 The workflow refuses a tag that does not match the version, is not on `main`,
 has no changelog notes, or has no passing CI. The rest of this section is the
