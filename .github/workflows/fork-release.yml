@@ -62,9 +62,6 @@ jobs:
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             glibc: "2.28"
-          - build: macos-arm64
-            os: macos-15
-            target: aarch64-apple-darwin
           - build: windows-amd64
             os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -117,6 +114,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # GitHub is often short of Mac runners and cancels a job that waits 15
+  # minutes for one. So the release does not wait for this build.
+  build-macos:
+    name: Build (macos-arm64)
+    needs: verify
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Build
+        run: cargo build -p unifly --release --locked --target aarch64-apple-darwin
+      - name: Start it and name it
+        run: |
+          mkdir dist
+          cp target/aarch64-apple-darwin/release/unifly dist/unifly-macos-arm64
+          dist/unifly-macos-arm64 --version
+          dist/unifly-macos-arm64 --demo-fleet devices list
+      # Not named unifly-*, so the first publish never picks it up.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-arm64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Publish to GitHub Releases
     if: startsWith(github.ref, 'refs/tags/')
@@ -129,6 +153,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: unifly-*
           merge-multiple: true
       - name: Publish
         env:
@@ -139,3 +164,26 @@ jobs:
           (cd dist && sha256sum unifly-* > SHA256SUMS && cat SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --latest --title "unifly ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
+  release-macos:
+    name: Add the Mac binary to the release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [release, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-arm64
+          path: dist
+      - name: Add it and its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --output old
+          { sed '/  unifly-macos-arm64$/d' old; sha256sum unifly-macos-arm64; } > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" unifly-macos-arm64 SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
