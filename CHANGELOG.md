@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.19.0-fork.2] - 2026-12-28
+
 ### Added
 
 - `unifly protect cameras clip` saves recorded video as MP4: the latest event,
@@ -1802,7 +1804,8 @@ same running notes. Each of those releases has its own notes on the
 - Config file permissions restricted to owner (0600) on Unix
 - Credential storage via OS keyring with plaintext fallback only when keyring is unavailable
 
-[Unreleased]: https://github.com/agustinsacco/unifly/compare/v0.19.0-fork.1...HEAD
+[Unreleased]: https://github.com/agustinsacco/unifly/compare/v0.19.0-fork.2...HEAD
+[0.19.0-fork.2]: https://github.com/agustinsacco/unifly/compare/v0.19.0-fork.1...v0.19.0-fork.2
 [0.19.0-fork.1]: https://github.com/agustinsacco/unifly/compare/v0.18.0...v0.19.0-fork.1
 [0.18.0]: https://github.com/hyperb1iss/unifly/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/hyperb1iss/unifly/compare/v0.16.0...v0.17.0
