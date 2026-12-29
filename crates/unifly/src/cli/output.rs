@@ -325,6 +325,17 @@ pub fn write_stdout_bytes(bytes: &[u8]) -> io::Result<()> {
     }
 }
 
+/// Send a file that may not fit in memory to stdout. This blocks for as long
+/// as the reader makes it wait.
+pub fn copy_to_stdout(file: &mut std::fs::File) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    let written = io::copy(file, &mut stdout).and_then(|_| stdout.flush());
+    match written {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        written => written,
+    }
+}
+
 // ── Format-specific renderers ────────────────────────────────────────
 
 pub(crate) fn render_table<R: Tabled>(rows: &[R]) -> String {

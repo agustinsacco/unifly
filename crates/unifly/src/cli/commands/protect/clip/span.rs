@@ -157,6 +157,15 @@ fn moment(text: &str, now: &ZonedDateTime) -> Result<ZonedDateTime, String> {
     if let Ok(at) = plain.to_ascii_uppercase().parse::<Timestamp>() {
         return Ok(at.to_zoned_datetime(now.time_zone().clone()));
     }
+    // Unix seconds, as `stats` takes them. Shorter numbers are more likely slips.
+    if plain.len() >= 9
+        && let Ok(at) = plain
+            .parse()
+            .map_err(|_| ())
+            .and_then(|seconds| Timestamp::from_second(seconds).map_err(|_| ()))
+    {
+        return Ok(at.to_zoned_datetime(now.time_zone().clone()));
+    }
     if plain.ends_with("ago") {
         let back = plain.parse::<Length>().map_err(|_| unclear())?;
         return now.checked_add(back).map_err(|_| unclear());
@@ -183,9 +192,16 @@ fn moment(text: &str, now: &ZonedDateTime) -> Result<ZonedDateTime, String> {
         "" => Time::midnight(),
         time => clock(time).ok_or_else(unclear)?,
     };
-    DateTime::from_parts(date, time)
-        .to_zoned_datetime(now.time_zone().clone())
-        .map_err(|_| unclear())
+    // Which hour is meant is not for unifly to guess.
+    now.time_zone()
+        .to_ambiguous_zoned_datetime(DateTime::from_parts(date, time))
+        .unambiguous()
+        .map_err(|_| {
+            format!(
+                "the clocks change at '{text}', so that time comes twice or not at all; \
+                 add the offset, as in 2026-11-01T01:30:00-05:00"
+            )
+        })
 }
 
 fn clock(text: &str) -> Option<Time> {
@@ -233,6 +249,7 @@ mod tests {
             ("2026-12-25T09:20:30", "2026-12-25T09:20:30"),
             ("2026-12-28T14:20:00Z", "2026-12-28T09:20:00"),
             ("2026-12-28T14:20:00+00:00", "2026-12-28T09:20:00"),
+            ("1798467600", "2026-12-28T09:20:00"),
             ("2h ago", "2026-12-28T14:00:00"),
             ("1h30m ago", "2026-12-28T14:30:00"),
             ("2 days ago", "2026-12-26T16:00:00"),
@@ -251,6 +268,8 @@ mod tests {
             "ago",
             "tomorrow",
             "2026-13-01",
+            "2026-03-08 02:30",
+            "2026-11-01 01:30",
             "2h",
             "12",
         ] {

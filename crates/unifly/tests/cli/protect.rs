@@ -309,11 +309,15 @@ async fn the_last_event_gives_the_time() {
 /// console that is in trouble must not read as "nothing was recorded".
 #[tokio::test]
 async fn a_time_without_a_recording_is_not_found() {
-    for failure in [
-        ResponseTemplate::new(500),
-        ResponseTemplate::new(502).set_body_string("Bad Gateway"),
+    for (failure, when_healthy) in [
+        (ResponseTemplate::new(500), 4),
+        (ResponseTemplate::new(502).set_body_string("Bad Gateway"), 4),
+        (
+            ResponseTemplate::new(502).set_body_string("export failed"),
+            1,
+        ),
     ] {
-        for (healthy, code) in [(true, 4), (false, 1)] {
+        for (healthy, code) in [(true, when_healthy), (false, 1)] {
             let server = console().await;
             Mock::given(method("GET"))
                 .and(path(EXPORT))

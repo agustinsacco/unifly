@@ -310,8 +310,9 @@ than GET ask for confirmation.
 
 The names of the fields that `set` accepts come from Protect: read them with `get`.
 A clip over 10 seconds, or 3 minutes with `--quality low`, needs ffmpeg. Full
-quality is about 20 MB a minute. Exit code 4 means that nothing was recorded then:
-a camera can record on motion only.
+quality is about 20 MB a minute. Exit code 4 with a `recording` that was not
+found means that nothing was recorded then: a camera can record on motion only. An
+unknown camera name exits 4 too.
 A `--high-quality` snapshot fails on cameras that cannot take one. `arm` does not
 work while Protect uses its global alarm manager.
 

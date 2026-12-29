@@ -57,7 +57,9 @@ impl ProtectClient {
         // Only a Protect that still answers makes that "nothing recorded".
         let failed = match answer.status {
             StatusCode::INTERNAL_SERVER_ERROR => answer.body.is_empty(),
-            StatusCode::BAD_GATEWAY => true,
+            StatusCode::BAD_GATEWAY => {
+                matches!(answer.body.trim_ascii(), b"" | b"Bad Gateway")
+            }
             _ => false,
         };
         if failed && self.info().await.is_ok() {

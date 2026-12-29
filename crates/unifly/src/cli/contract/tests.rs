@@ -108,6 +108,10 @@ fn a_command_counts_as_a_write_only_in_its_write_form() {
         ("unifly protect cameras snapshot c1", Effect::Local),
         ("unifly protect cameras snapshot c1 --out -", Effect::Read),
         ("unifly protect cameras clip c1 --last-event", Effect::Local),
+        (
+            "unifly protect cameras clip c1 --last-event --out -",
+            Effect::Read,
+        ),
         ("unifly d ls", Effect::Read),
         ("unifly d restart sw", Effect::Console),
     ] {

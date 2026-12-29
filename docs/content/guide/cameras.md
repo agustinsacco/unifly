@@ -46,6 +46,8 @@ Write a time as `09:20`, `9:20pm`, `'yesterday 21:00'`, `'2026-12-28 09:20'`, `'
 | `--out FILE`    | Another name or directory, or `-` for stdout                    |
 
 - **Long clips need [ffmpeg](https://ffmpeg.org).** unifly downloads them in pieces and joins the pieces without re-encoding. Anything over 10 seconds, or 3 minutes in low quality, counts as long.
+- **Joining needs room for the clip twice** while it runs.
+- **Only you can open the file on Linux and macOS.** On Windows it gets the permissions of its folder, as snapshots do.
 - **A clip can start a few seconds early,** at the nearest full frame.
 - **A camera that records only on motion has gaps.** The clip leaves them out, and unifly says how much was recorded.
 - **The last seconds may be missing.** The recorder needs up to about 15 seconds to make new video available.

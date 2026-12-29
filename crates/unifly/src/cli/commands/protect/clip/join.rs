@@ -148,11 +148,21 @@ impl Index {
     /// Where `next` starts in this piece. None when it does not, because the
     /// camera recorded nothing in between.
     fn cut_before(&self, next: &Self) -> Option<Cut> {
+        // A still scene can repeat a frame exactly. From the right one on, the
+        // two pieces agree to the end of the shorter. Of several such places
+        // the last is taken: at worst that repeats a picture, and an earlier
+        // one could lose some.
         let start = |track: usize| {
-            let (_, first) = next.tracks[track].first()?;
-            self.tracks[track]
-                .iter()
-                .position(|(_, hash)| hash == first)
+            let (mine, theirs) = (&self.tracks[track], &next.tracks[track]);
+            let first = &theirs.first()?.1;
+            let same = |at: usize| {
+                mine[at..]
+                    .iter()
+                    .zip(theirs)
+                    .all(|((_, one), (_, other))| one == other)
+            };
+            let places = || (0..mine.len()).rev().filter(|at| mine[*at].1 == *first);
+            places().find(|at| same(*at)).or_else(|| places().next())
         };
         let frame = start(VIDEO)?;
         let (length, _) = self.tracks[VIDEO][frame];
@@ -222,6 +232,10 @@ mod tests {
         assert!(close(earlier.cut_before(&silent), 0.2, 0.199));
         let same_start = index(&[(0, "a")], &[(0, "s")]);
         assert!(close(earlier.cut_before(&same_start), 0.0, -MARGIN));
+        // A frame that looks the same is not yet the same moment.
+        let still = index(&[(0, "a"), (1, "p"), (2, "a"), (3, "q")], &[]);
+        let next = index(&[(0, "a"), (1, "q"), (2, "a")], &[]);
+        assert!(close(still.cut_before(&next), 0.2, 0.199));
         let after_a_gap = index(&[(0, "x")], &[(0, "y")]);
         assert_eq!(earlier.cut_before(&after_a_gap), None);
     }
