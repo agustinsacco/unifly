@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `unifly protect cameras clip` saves recorded video as MP4: the latest event,
+  the latest minutes, or any start and end time, in full or low quality. Long
+  clips are downloaded in pieces and joined with ffmpeg, without re-encoding.
+- `ProtectClient` has `recorded_video` and `last_event`.
+
 ### Changed
 
 - A release no longer waits for its Mac binary, which is added when it is built.

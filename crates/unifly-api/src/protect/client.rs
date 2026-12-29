@@ -19,7 +19,7 @@ use crate::transport::{
     WriteMark, api_key_headers, connector_url, retry_after_secs, send_patiently, url_below,
 };
 
-const PREFIX: &str = "/proxy/protect/integration/";
+pub(super) const PREFIX: &str = "/proxy/protect/integration/";
 
 /// Protect answers a refusal as `{"error": "...", "name": "NOT_FOUND"}`;
 /// UniFi OS and the connector use `{"error": {"message": "..."}}` or a
@@ -38,6 +38,13 @@ fn refusal_text(body: &[u8]) -> Option<(String, Option<String>)> {
     Some((message.to_owned(), code.map(str::to_owned)))
 }
 
+/// What the console sent back, before anyone judged it.
+pub(super) struct Answer {
+    pub(super) status: StatusCode,
+    retry_after: Option<u64>,
+    pub(super) body: Vec<u8>,
+}
+
 /// Async client for UniFi Protect.
 ///
 /// Independent of [`Controller`](crate::Controller), so cameras stay reachable
@@ -45,10 +52,10 @@ fn refusal_text(body: &[u8]) -> Option<(String, Option<String>)> {
 pub struct ProtectClient {
     http: reqwest::Client,
     /// Always ends with [`PREFIX`].
-    base_url: Url,
+    pub(super) base_url: Url,
     /// Set when requests go through the cloud connector.
     cloud_host_id: Option<String>,
-    timeout: Duration,
+    pub(super) timeout: Duration,
     read_only: bool,
     writes: WriteMark,
 }
@@ -203,13 +210,33 @@ impl ProtectClient {
             return Err(Error::ReadOnly);
         }
         let url = url_below(self.base_url.as_str(), path.trim_start_matches('/'))?;
+        let answer = self.answer(method, url, body, self.timeout).await?;
+        let body = self.accepted(answer)?;
+        // UniFi OS can wrap a refusal in a 200. A change must not look made
+        // when it was not.
+        if writes
+            && let Some(error) =
+                crate::integration::client::refusal(&String::from_utf8_lossy(&body))
+        {
+            return Err(error);
+        }
+        Ok(body)
+    }
+
+    pub(super) async fn answer(
+        &self,
+        method: Method,
+        url: Url,
+        body: Option<&Value>,
+        timeout: Duration,
+    ) -> Result<Answer, Error> {
         debug!("{method} {url}");
         let writes = method != Method::GET;
-        let mut request = self.http.request(method, url);
+        let mut request = self.http.request(method, url).timeout(timeout);
         if let Some(body) = body {
             request = request.json(body);
         }
-        let transport = |error| Error::from_transport(error, Some(self.timeout));
+        let transport = |error| Error::from_transport(error, Some(timeout));
         let sent = if self.cloud_host_id.is_some() {
             Box::pin(send_patiently(request, false)).await
         } else {
@@ -221,19 +248,21 @@ impl ProtectClient {
         let response = sent.map_err(transport)?;
         let status = response.status();
         let retry_after = retry_after_secs(response.headers());
-        let bytes = response.bytes().await.map_err(transport)?;
-        if status.is_success() {
-            // UniFi OS can wrap a refusal in a 200. A change must not look
-            // made when it was not.
-            if writes
-                && let Some(error) =
-                    crate::integration::client::refusal(&String::from_utf8_lossy(&bytes))
-            {
-                return Err(error);
-            }
-            return Ok(bytes.into());
+        let body = response.bytes().await.map_err(transport)?.into();
+        Ok(Answer {
+            status,
+            retry_after,
+            body,
+        })
+    }
+
+    /// The body of a success; anything else is an error.
+    pub(super) fn accepted(&self, answer: Answer) -> Result<Vec<u8>, Error> {
+        if answer.status.is_success() {
+            Ok(answer.body)
+        } else {
+            Err(self.refused(answer.status, answer.retry_after, &answer.body))
         }
-        Err(self.refused(status, retry_after, &bytes))
     }
 
     fn refused(&self, status: StatusCode, retry_after: Option<u64>, body: &[u8]) -> Error {
@@ -272,6 +301,6 @@ impl ProtectClient {
     }
 }
 
-fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
+pub(super) fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
     serde_json::from_slice(body).map_err(|error| Error::undecodable(&error, body))
 }

@@ -18,7 +18,7 @@ pub enum ProtectCommand {
     /// Show the recorder and its settings
     Nvr,
 
-    /// Manage cameras and take snapshots
+    /// Manage cameras, take snapshots, and save recordings
     #[command(visible_alias = "cam")]
     Cameras(ProtectCamerasArgs),
 
@@ -143,6 +143,28 @@ pub enum ProtectCamerasCommand {
         package: bool,
     },
 
+    /// Save recorded video from a camera
+    #[command(after_help = CLIP_HELP)]
+    Clip {
+        /// Camera ID, MAC address, or name
+        camera: String,
+
+        #[command(flatten)]
+        span: ProtectClipSpan,
+
+        /// File to write, or - for stdout (default: <camera>-<start>.mp4 here)
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+
+        /// Full resolution, or a small copy about a tenth of the size
+        #[arg(long, value_enum, default_value_t = ProtectClipQuality::High)]
+        quality: ProtectClipQuality,
+
+        /// Use the package camera of a doorbell that has one
+        #[arg(long, conflicts_with = "quality")]
+        package: bool,
+    },
+
     /// Change camera settings
     Set {
         /// Camera ID, MAC address, or name
@@ -164,6 +186,46 @@ pub enum ProtectCamerasCommand {
         #[arg(required_if_eq_any([("action", "goto"), ("action", "patrol-start")]))]
         slot: Option<i32>,
     },
+}
+
+const CLIP_HELP: &str = "\
+Times are in this computer's time zone:
+  09:20, 9:20pm, 'yesterday 21:00', '2026-12-28 09:20', '2h ago', now,
+  or RFC 3339 such as 2026-12-28T14:20:00Z
+
+Examples:
+  unifly protect cameras clip Yard --last-event
+  unifly protect cameras clip Yard --duration 10m
+  unifly protect cameras clip Yard --start 09:20 --duration 90s
+  unifly protect cameras clip Yard --start 'yesterday 21:00' --end 'yesterday 23:30'
+
+A long clip is downloaded in pieces and joined without re-encoding, which needs
+ffmpeg. A clip can start a few seconds early, at the nearest full frame.";
+
+/// Which part of the recording to save.
+#[derive(Debug, Args)]
+pub struct ProtectClipSpan {
+    /// When the clip starts; add --end or --duration
+    #[arg(long, value_name = "TIME")]
+    pub start: Option<String>,
+
+    /// When the clip ends
+    #[arg(long, value_name = "TIME", conflicts_with = "duration")]
+    pub end: Option<String>,
+
+    /// Length, such as 90s, 10m, or 1h30m; without --start, the latest part
+    #[arg(long, value_name = "LENGTH")]
+    pub duration: Option<String>,
+
+    /// The latest motion, detection, or doorbell ring
+    #[arg(long, conflicts_with_all = ["start", "end", "duration"])]
+    pub last_event: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ProtectClipQuality {
+    High,
+    Low,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

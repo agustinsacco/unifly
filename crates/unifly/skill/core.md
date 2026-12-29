@@ -54,7 +54,8 @@ format. Add `-p PROFILE` or `-s SITE` when the user names a controller or site.
   a preview, `nat` and `dns` included.
 - What can this profile reach? `doctor`.
 - Cameras? `protect cameras list`, and `protect cameras snapshot NAME --out FILE`
-  for a picture. Sensors, lights, and the other kinds each have their own `list`;
+  for a picture, or `protect cameras clip NAME --last-event --out FILE` for recorded
+  video. Sensors, lights, and the other kinds each have their own `list`;
   `protect nvr` is the recorder.
 - The same question on every console? Add `--all-sites` to a read.
 

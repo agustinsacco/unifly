@@ -23,7 +23,7 @@ unifly manages UniFi networks and UniFi Protect cameras, directly or through Ubi
 
 This is a fork of [hyperb1iss/unifly](https://github.com/hyperb1iss/unifly), which does most of the work here. The fork adds:
 
-- **Cameras:** `unifly protect` lists and configures UniFi Protect devices and saves snapshots.
+- **Cameras:** `unifly protect` lists and configures UniFi Protect devices and saves snapshots and recorded video.
 - **Every site at once:** `--all-sites` runs one read on every console.
 - **More over the cloud:** NAT, switch ports, statistics, events, and settings work through Site Manager.
 - **Agent safety:** setup without showing the key, `--read-only`, `unifly schema`, and JSON errors.
@@ -81,6 +81,7 @@ unifly devices list                              # Default profile
 unifly -p cabin clients list --all               # Another profile, every row
 unifly --all-sites system health                 # Every console
 unifly protect cameras snapshot "Front Door"     # Save a JPEG here
+unifly protect cameras clip "Yard" --last-event  # Save the latest event as MP4
 unifly firewall audit --source-zone External     # What the internet can reach
 unifly networks list -o json | jq '.[].name'     # JSON for scripts
 unifly tui                                       # The dashboard

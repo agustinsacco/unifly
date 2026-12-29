@@ -92,7 +92,9 @@ pub use error::Error;
 pub use integration::IntegrationClient;
 pub use integration::types as integration_types;
 pub use jiff::{SignedDuration, Timestamp};
-pub use protect::{ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions};
+pub use protect::{
+    ProtectClient, ProtectDevice, ProtectDeviceKind, ProtectEvent, SnapshotOptions, VideoTrack,
+};
 pub use session::models as session_models;
 pub use session::{SessionClient, TotpProvider};
 pub use site_manager::SiteManagerClient;

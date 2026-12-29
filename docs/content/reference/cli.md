@@ -644,6 +644,8 @@ unifly cloud switch <SITE>                      # Point the cloud profile at a s
 unifly protect cameras list                     # Cameras and their state
 unifly protect cameras snapshot "Front Door"    # Save a JPEG in this directory
 unifly protect cameras snapshot "Front Door" --package --out door.jpg
+unifly protect cameras clip "Yard" --last-event   # Save recorded video as MP4
+unifly protect cameras clip "Yard" --start 09:20 --duration 5m --quality low
 unifly protect cameras set "Front Door" --data '{"micVolume": 40}'
 unifly protect cameras ptz "Yard" goto 1        # Move a PTZ camera to a preset
 unifly protect sensors list                     # Also lights, chimes, sirens, ...
@@ -652,7 +654,7 @@ unifly protect arm list                         # Arm profiles
 unifly protect api v1/meta/info                 # Raw Protect request
 ```
 
-Needs an API key: a local one, or a Site Manager key through the connector. A username and password do not work. Cameras are named by ID, MAC address, or name. `--high-quality` fails on cameras that cannot take a full HD still. `arm enable`, `arm disable`, and raw requests other than GET ask for confirmation. `arm` does not work while Protect uses its global alarm manager.
+Needs an API key: a local one, or a Site Manager key through the connector. A username and password do not work. Cameras are named by ID, MAC address, or name. `--high-quality` fails on cameras that cannot take a full HD still. `clip` needs ffmpeg for a long recording; see [Cameras](@/guide/cameras.md#save-recorded-video) for times and limits. `arm enable`, `arm disable`, and raw requests other than GET ask for confirmation. `arm` does not work while Protect uses its global alarm manager.
 
 ## Other Commands
 

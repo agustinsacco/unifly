@@ -3,20 +3,24 @@
 //! Talks to Protect directly instead of through `Controller`, so it works
 //! while the Network application is down and spends no request on it.
 
+mod clip;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use reqwest::Method;
 use serde_json::{Value, json};
 use tabled::Tabled;
-use unifly_api::{MacAddress, ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions};
+use unifly_api::{
+    MacAddress, ProtectClient, ProtectDevice, ProtectDeviceKind, SnapshotOptions, VideoTrack,
+};
 
 use super::cloud::api_error;
 use super::util::{self, lookup::Lookup};
 use crate::cli::args::{
     ApiMethod, GlobalOpts, ListArgs, ProtectApiArgs, ProtectArgs, ProtectArmCommand,
-    ProtectCamerasCommand, ProtectCommand, ProtectDevicesArgs, ProtectDevicesCommand,
-    ProtectPatchArgs, ProtectPtzAction,
+    ProtectCamerasCommand, ProtectClipQuality, ProtectCommand, ProtectDevicesArgs,
+    ProtectDevicesCommand, ProtectPatchArgs, ProtectPtzAction,
 };
 use crate::cli::error::CliError;
 use crate::cli::json_error;
@@ -125,11 +129,8 @@ async fn cameras(
             package,
         } => {
             let camera = find(client, kind, &camera).await?;
-            if package && !camera.has_package_camera() {
-                return Err(CliError::Validation {
-                    field: "package".into(),
-                    reason: format!("'{}' has no package camera", camera.display_name()),
-                });
+            if package {
+                require_package_camera(&camera)?;
             }
             let options = SnapshotOptions {
                 high_quality,
@@ -140,6 +141,26 @@ async fn cameras(
                 .await
                 .map_err(api_error)?;
             save_snapshot(&camera, &image, out, global)
+        }
+        ProtectCamerasCommand::Clip {
+            camera,
+            span,
+            out,
+            quality,
+            package,
+        } => {
+            // A mistake in a time should not cost a request.
+            let wanted = clip::Wanted::parse(&span, &jiff::ZonedDateTime::now())?;
+            let camera = find(client, kind, &camera).await?;
+            if package {
+                require_package_camera(&camera)?;
+            }
+            let track = match (package, quality) {
+                (true, _) => VideoTrack::Package,
+                (false, ProtectClipQuality::High) => VideoTrack::High,
+                (false, ProtectClipQuality::Low) => VideoTrack::Low,
+            };
+            clip::save(client, &camera, wanted, track, out, global).await
         }
         ProtectCamerasCommand::Ptz {
             camera,
@@ -162,6 +183,16 @@ async fn cameras(
             Ok(())
         }
     }
+}
+
+fn require_package_camera(camera: &ProtectDevice) -> Result<(), CliError> {
+    if camera.has_package_camera() {
+        return Ok(());
+    }
+    Err(CliError::Validation {
+        field: "package".into(),
+        reason: format!("'{}' has no package camera", camera.display_name()),
+    })
 }
 
 async fn arm(
@@ -392,18 +423,8 @@ fn save_snapshot(
         output::write_stdout_bytes(image)?;
         return Ok(());
     }
-    let taken = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%SZ");
-    let default_name = format!("{}-{taken}.jpg", file_stem(camera.display_name()));
-    let (file, named_by_us) = match out {
-        Some(file) if !file.is_dir() => (file, false),
-        directory => (directory.unwrap_or_default().join(&default_name), true),
-    };
-    write_private(&file, image, named_by_us).map_err(|error| {
-        std::io::Error::new(
-            error.kind(),
-            format!("cannot write {}: {error}", file.display()),
-        )
-    })?;
+    let (file, named_by_us) = destination(camera, jiff::Timestamp::now(), "jpg", out);
+    write_private(&file, image, named_by_us).map_err(|error| cannot_write(&file, &error))?;
     let saved = json!({
         "camera": camera.display_name(),
         "id": camera.id,
@@ -421,7 +442,32 @@ fn save_snapshot(
     Ok(())
 }
 
-/// Write a picture that only the current user can open. A name the user did
+/// The file to write, and whether unifly chose its name.
+fn destination(
+    camera: &ProtectDevice,
+    taken: jiff::Timestamp,
+    extension: &str,
+    out: Option<PathBuf>,
+) -> (PathBuf, bool) {
+    match out {
+        Some(file) if !file.is_dir() => (file, false),
+        directory => {
+            let stem = file_stem(camera.display_name());
+            let taken = taken.strftime("%Y%m%dT%H%M%SZ");
+            let name = format!("{stem}-{taken}.{extension}");
+            (directory.unwrap_or_default().join(name), true)
+        }
+    }
+}
+
+fn cannot_write(file: &Path, error: &std::io::Error) -> std::io::Error {
+    std::io::Error::new(
+        error.kind(),
+        format!("cannot write {}: {error}", file.display()),
+    )
+}
+
+/// Write a file that only the current user can open. A name the user did
 /// not choose never replaces a file.
 fn write_private(file: &Path, image: &[u8], new_only: bool) -> std::io::Result<()> {
     use std::io::Write as _;

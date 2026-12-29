@@ -8,6 +8,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use unifly_api::{
     AuthCredentials, ControllerConfig, Error, ProtectClient, ProtectDeviceKind, SnapshotOptions,
+    Timestamp, VideoTrack,
 };
 
 const LOCAL: &str = "/proxy/protect/integration";
@@ -207,4 +208,47 @@ async fn a_throttled_read_waits_and_goes_again_but_a_write_does_not() {
     let sent = server.received_requests().await.unwrap();
     assert_eq!(sent.iter().filter(|r| r.method == "GET").count(), 2);
     assert_eq!(sent.iter().filter(|r| r.method == "PATCH").count(), 1);
+}
+
+/// Recordings come from another API of the same console, also through the
+/// connector, and one that is too large must be told from a missing one.
+#[tokio::test]
+async fn recorded_video_is_found_missing_or_too_large() {
+    let server = MockServer::start().await;
+    let app = CLOUD.replace("/integration", "/api");
+    for (channel, answer) in [
+        (
+            "0",
+            ResponseTemplate::new(200).set_body_bytes(b"\0\0\0\x08ftyp"),
+        ),
+        (
+            "2",
+            ResponseTemplate::new(502).set_body_string("Bad Gateway"),
+        ),
+        ("3", ResponseTemplate::new(408)),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("{app}/video/export")))
+            .and(query_param("camera", "c1&x=y"))
+            .and(query_param("start", "1000"))
+            .and(query_param("end", "2000"))
+            .and(query_param("channel", channel))
+            .respond_with(answer)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path(format!("{CLOUD}/v1/meta/info")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+    let client = cloud(&server);
+    let [start, end] = [1, 2].map(|at| Timestamp::from_second(at).unwrap());
+    let get = |track| client.recorded_video("c1&x=y", start, end, track);
+    assert!(get(VideoTrack::High).await.unwrap().is_some());
+    assert!(get(VideoTrack::Low).await.unwrap().is_none());
+    assert!(matches!(
+        get(VideoTrack::Package).await,
+        Err(Error::ConsoleOffline { .. })
+    ));
 }

@@ -69,6 +69,7 @@ const PUBLISHED_DIGESTS: &[u64] = &[
     0x42dc_a94e_2373_859c,
     0x4f8b_2a6f_2e51_ba7c,
     0x2e38_ddf4_6794_cfde,
+    0xb783_41d9_98d1_bea4,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -299,11 +299,19 @@ answers still on stdout.
 `protect` commands need an API key and never touch the Network application.
 Name a device by ID, MAC address or name; a name two devices share is refused.
 `protect cameras snapshot` writes a JPEG to the current directory, `--out FILE`, or
-stdout with `--out -`. `set` takes a JSON object with only the fields to change.
+stdout with `--out -`. `protect cameras clip` writes recorded video as MP4 the same
+way. Say which part: `--last-event`, `--duration 10m` for the latest part, or
+`--start TIME` with `--end TIME` or `--duration`. A time without a zone is in this
+computer's zone; `2026-12-28T14:20:00Z` is exact.
+
+`set` takes a JSON object with only the fields to change.
 `protect arm enable`, `protect arm disable` and `protect api` with a method other
 than GET ask for confirmation.
 
 The names of the fields that `set` accepts come from Protect: read them with `get`.
+A clip over 10 seconds, or 3 minutes with `--quality low`, needs ffmpeg. Full
+quality is about 20 MB a minute. Exit code 4 means that nothing was recorded then:
+a camera can record on motion only.
 A `--high-quality` snapshot fails on cameras that cannot take one. `arm` does not
 work while Protect uses its global alarm manager.
 

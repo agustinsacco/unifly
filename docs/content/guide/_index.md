@@ -66,7 +66,7 @@ Most tools speak one dialect, maybe two. The web dashboard is slow and can't be 
 | **VPN**                   | Site-to-site, remote-access, WireGuard peers, client VPNs, and OpenVPN config export              |
 | **Switch Ports**          | Port profiles as reviewable JSONC files: export, edit, apply, diff                                |
 | **Site Settings**         | Read and write every site-level settings section from the terminal                                |
-| **Cameras**               | Snapshots, settings, and the alarm in UniFi Protect                                               |
+| **Cameras**               | Snapshots, recordings, settings, and the alarm in UniFi Protect                                   |
 | **Cloud Fleet**           | Query consoles, sites, and devices across your whole fleet via Site Manager                       |
 | **Events & Alarms**       | Stream live events, acknowledge and archive alarms                                                |
 | **Statistics**            | Query bandwidth, client counts, and DPI data over time                                            |

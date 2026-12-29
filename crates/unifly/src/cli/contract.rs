@@ -311,6 +311,7 @@ pub const CONTRACTS: &[Contract] = {
         read("protect cameras list", Protect).all_sites(),
         read("protect cameras get", Protect),
         local("protect cameras snapshot", Protect).reads_if(ReadForm::OutToStdout),
+        local("protect cameras clip", Protect).reads_if(ReadForm::OutToStdout),
         write("protect cameras set", Protect),
         write("protect cameras ptz", Protect),
         read("protect sensors list", Protect).all_sites(),

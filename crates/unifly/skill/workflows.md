@@ -223,9 +223,12 @@ console allows 100 requests a minute, and a full inventory takes about 20.
 ```bash
 unifly protect cameras list -o json | jq -r '.[] | [.name, .state] | @tsv'
 unifly protect cameras snapshot "Front Door" --out door.jpg -o json
+unifly protect cameras clip "Front Door" --last-event --quality low --out door.mp4 -o json
 ```
 
-A camera whose `state` is not `CONNECTED` has no picture. Snapshots show people
+Start with `--quality low`, which is a tenth of the size. In the answer, `seconds` is
+what was recorded; it is less than `end` minus `start` when the camera paused.
+A camera whose `state` is not `CONNECTED` has no picture. Snapshots and clips show people
 and places: keep the file private, and delete it when the task is done.
 
 ## Create a record from a template

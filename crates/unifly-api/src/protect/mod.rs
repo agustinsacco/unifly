@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod types;
+mod video;
 
 pub use client::ProtectClient;
-pub use types::{ProtectDevice, ProtectDeviceKind, SnapshotOptions};
+pub use types::{ProtectDevice, ProtectDeviceKind, ProtectEvent, SnapshotOptions, VideoTrack};

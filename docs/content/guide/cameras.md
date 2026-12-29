@@ -1,6 +1,6 @@
 +++
 title = "Cameras"
-description = "Snapshots, settings, and the alarm in UniFi Protect"
+description = "Snapshots, recordings, settings, and the alarm in UniFi Protect"
 weight = 9
 +++
 
@@ -28,6 +28,30 @@ unifly protect cameras snapshot "Yard" --high-quality --out -     # Bytes to std
 
 `--high-quality` fails on cameras that cannot take a full HD still. Leave it out to get the size the camera offers.
 
+## Save recorded video
+
+```bash
+unifly protect cameras clip "Yard" --last-event                   # Latest motion, detection, or ring
+unifly protect cameras clip "Yard" --duration 10m                 # The latest 10 minutes
+unifly protect cameras clip "Yard" --start 09:20 --duration 90s
+unifly protect cameras clip "Yard" --start 'yesterday 21:00' --end 'yesterday 23:30' --out night.mp4
+```
+
+Write a time as `09:20`, `9:20pm`, `'yesterday 21:00'`, `'2026-12-28 09:20'`, `'2h ago'`, or RFC 3339 such as `2026-12-28T14:20:00Z`. Times without a zone use the zone of your computer.
+
+| Option          | Effect                                                          |
+| --------------- | --------------------------------------------------------------- |
+| `--quality low` | A small copy, about a tenth of the size, and faster to download |
+| `--package`     | A doorbell's package camera                                     |
+| `--out FILE`    | Another name or directory, or `-` for stdout                    |
+
+- **Long clips need [ffmpeg](https://ffmpeg.org).** unifly downloads them in pieces and joins the pieces without re-encoding. Anything over 10 seconds, or 3 minutes in low quality, counts as long.
+- **A clip can start a few seconds early,** at the nearest full frame.
+- **A camera that records only on motion has gaps.** The clip leaves them out, and unifly says how much was recorded.
+- **The last seconds may be missing.** The recorder needs up to about 15 seconds to make new video available.
+
+Protect has no official API for recordings, so this uses the one behind its web app. A Protect update can break it.
+
 ## Change a setting
 
 Read the camera first, then send only the fields to change. The change applies at once.
@@ -50,4 +74,4 @@ These fail while Protect uses its global alarm manager.
 
 ## Not covered
 
-unifly does not play live video or export recordings. For anything else in the Protect Integration API, `unifly protect api v1/meta/info` sends a raw request. Methods other than GET ask first.
+unifly does not play live video. For anything else in the Protect Integration API, `unifly protect api v1/meta/info` sends a raw request. Methods other than GET ask first.

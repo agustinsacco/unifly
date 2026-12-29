@@ -3,9 +3,9 @@ name: unifly
 description: >-
   Inspect and manage UniFi networks and UniFi Protect cameras with the unifly CLI:
   devices, clients, VLANs, WiFi, firewall, VPN, switch ports, site settings, camera
-  snapshots and settings, on one console or on several at once. Use for UniFi setup,
-  configuration, monitoring, security review, and troubleshooting. It does not play or
-  export recorded video.
+  snapshots, recorded video and settings, on one console or on several at once. Use for UniFi setup,
+  configuration, monitoring, security review, and troubleshooting. It does not play
+  live video.
 ---
 
 # unifly

@@ -1,7 +1,7 @@
 //! `unifly protect` against a mocked console.
 
 use serde_json::{Value, json};
-use wiremock::matchers::{body_json, method, path};
+use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{mock_api_key_controller, mock_cmd, unifly_cmd_in, write_session_profile};
@@ -202,4 +202,194 @@ async fn a_refusal_with_a_success_status_is_an_error() {
     let errors = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success());
     assert!(errors.contains("alarm is managed elsewhere"), "{errors}");
+}
+
+// ── Recorded video ───────────────────────────────────────────────────
+
+const EXPORT: &str = "/proxy/protect/api/video/export";
+const MP4: &[u8] = b"\0\0\0\x08ftyp";
+
+fn clip(server: &MockServer, args: &[&str]) -> assert_cmd::Command {
+    let mut command = mock_cmd(server);
+    command
+        .args(["protect", "cameras", "clip", "c1"])
+        .args(args);
+    command
+}
+
+#[tokio::test]
+async fn a_clip_covers_the_time_asked_for() {
+    let server = console().await;
+    Mock::given(method("GET"))
+        .and(path(EXPORT))
+        .and(query_param("camera", "c1"))
+        .and(query_param("start", "1767225600000"))
+        .and(query_param("end", "1767225610000"))
+        .and(query_param("channel", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(MP4, "video/mp4"))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().expect("dir");
+    let args = [
+        "--start",
+        "2026-01-01T00:00:00Z",
+        "--duration",
+        "10s",
+        "--quality",
+        "low",
+    ];
+    let saved = clip(&server, &args)
+        .args(["-o", "json", "--out"])
+        .arg(dir.path())
+        .output()
+        .expect("unifly runs");
+    let answer: Value = serde_json::from_slice(&saved.stdout).expect("json");
+    assert_eq!(answer["start"], "2026-01-01T00:00:00Z");
+    assert_eq!(answer["bytes"], MP4.len());
+    let file = dir.path().join("front-door-20260101T000000Z.mp4");
+    assert_eq!(std::fs::read(&file).expect("video"), MP4);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = file.metadata().expect("file").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    // A name unifly chose never replaces a file, and nothing else is left.
+    clip(&server, &args)
+        .arg("--out")
+        .arg(dir.path())
+        .assert()
+        .failure();
+    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 1);
+    // One the user chose does.
+    std::fs::write(&file, "old").expect("written");
+    clip(&server, &args)
+        .arg("--out")
+        .arg(&file)
+        .assert()
+        .success();
+    assert_eq!(std::fs::read(&file).expect("video"), MP4);
+
+    let piped = clip(&server, &args)
+        .args(["--out", "-"])
+        .output()
+        .expect("unifly runs");
+    assert_eq!(piped.stdout, MP4);
+}
+
+#[tokio::test]
+async fn the_last_event_gives_the_time() {
+    let server = console().await;
+    Mock::given(method("GET"))
+        .and(path("/proxy/protect/api/events"))
+        .and(query_param("cameras", "c1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"type": "motion", "camera": "c1", "start": 1_767_225_700_000_i64, "end": null},
+            {"type": "motion", "camera": "c2", "start": 1, "end": 2},
+            {"type": "ring", "camera": "c1", "start": 1_767_225_600_000_i64,
+             "end": 1_767_225_600_000_i64},
+        ])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(EXPORT))
+        .and(query_param("start", "1767225600000"))
+        .and(query_param("end", "1767225610000"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(MP4, "video/mp4"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    clip(&server, &["--last-event", "--out", "-"])
+        .assert()
+        .success();
+}
+
+/// Protect fails in two ways when it has no recording. The same failure from a
+/// console that is in trouble must not read as "nothing was recorded".
+#[tokio::test]
+async fn a_time_without_a_recording_is_not_found() {
+    for failure in [
+        ResponseTemplate::new(500),
+        ResponseTemplate::new(502).set_body_string("Bad Gateway"),
+    ] {
+        for (healthy, code) in [(true, 4), (false, 1)] {
+            let server = console().await;
+            Mock::given(method("GET"))
+                .and(path(EXPORT))
+                .respond_with(failure.clone())
+                .mount(&server)
+                .await;
+            Mock::given(method("GET"))
+                .and(path(format!("{BASE}/meta/info")))
+                .respond_with(
+                    ResponseTemplate::new(if healthy { 200 } else { 502 }).set_body_json(json!({})),
+                )
+                .mount(&server)
+                .await;
+            let dir = tempfile::tempdir().expect("dir");
+            clip(&server, &["--duration", "5s"])
+                .current_dir(dir.path())
+                .assert()
+                .code(code);
+            assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_success_that_is_not_a_video_is_an_error() {
+    let server = console().await;
+    Mock::given(method("GET"))
+        .and(path(EXPORT))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html>sign in</html>"))
+        .mount(&server)
+        .await;
+    let output = clip(&server, &["--duration", "5s", "--out", "-"])
+        .output()
+        .expect("unifly runs");
+    assert!(!output.status.success() && output.stdout.is_empty());
+}
+
+#[tokio::test]
+async fn an_unclear_time_costs_no_request() {
+    let server = console().await;
+    for args in [
+        &[][..],
+        &["--start", "soon", "--duration", "5s"],
+        &["--start", "09:20"],
+        &["--last-event", "--duration", "5s"],
+    ] {
+        clip(&server, args).assert().code(2);
+    }
+    assert!(
+        server
+            .received_requests()
+            .await
+            .expect("requests")
+            .is_empty()
+    );
+}
+
+/// The connector answers 408 both when the console is offline and when the
+/// video is too large.
+#[tokio::test]
+async fn a_scene_too_large_to_deliver_is_not_called_offline() {
+    let server = console().await;
+    Mock::given(method("GET"))
+        .and(path(EXPORT))
+        .respond_with(ResponseTemplate::new(408))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("{BASE}/meta/info")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+    let output = clip(&server, &["--duration", "5s", "--out", "-"])
+        .output()
+        .expect("unifly runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("--quality low"), "{stderr}");
 }

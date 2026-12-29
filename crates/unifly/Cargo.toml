@@ -19,6 +19,7 @@ default = ["cli", "tui", "tui-graphics"]
 cli = [
     "dep:opaline",
     "dep:clap_complete",
+    "dep:futures",
     "dep:miette",
     "dep:reqwest",
     "dep:semver",
@@ -39,7 +40,6 @@ tui = [
     "dep:throbber-widgets-tui",
     "dep:color-eyre",
     "dep:tracing-appender",
-    "dep:futures",
     "dep:tokio-util",
     "dep:base64",
 ]

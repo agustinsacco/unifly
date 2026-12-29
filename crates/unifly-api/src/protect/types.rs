@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -107,4 +108,35 @@ pub struct SnapshotOptions {
     pub high_quality: bool,
     /// Use the package camera instead of the main lens.
     pub package_camera: bool,
+}
+
+/// Which recording of a camera to read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VideoTrack {
+    /// Full resolution.
+    #[default]
+    High,
+    /// The small copy, about a tenth of the size.
+    Low,
+    /// The package camera of a doorbell that has one.
+    Package,
+}
+
+impl VideoTrack {
+    pub(crate) fn channel(self) -> &'static str {
+        match self {
+            Self::High => "0",
+            Self::Low => "2",
+            Self::Package => "3",
+        }
+    }
+}
+
+/// Something a camera noticed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProtectEvent {
+    /// Protect's own name for it, such as `motion` or `ring`.
+    pub kind: String,
+    pub start: Timestamp,
+    pub end: Timestamp,
 }
